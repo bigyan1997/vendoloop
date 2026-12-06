@@ -61,3 +61,7 @@ class ApplyUserThrottle(_SettingsRateThrottle):
         if not request.user.is_authenticated:
             return None
         return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
+
+
+class GoogleIPThrottle(LoginIPThrottle):
+    scope = "google_ip"

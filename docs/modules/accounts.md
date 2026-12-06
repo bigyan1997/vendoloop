@@ -6,8 +6,9 @@ Who can sign in, and what they can do at each wholesaler. It also holds the **ca
 (customers) and their approval status, and an audit log of important actions.
 
 Built in steps. Done so far: **step 1** (models, Argon2, audit log), **step 2** (login, tokens, sessions) and
-**step 3** (café signup, email confirmation, approval queue, bot protection).
-Coming: Continue with Google, invitations, password reset, two-factor.
+**step 3** (café signup, email confirmation, approval queue, bot protection) and **step 4**
+(Continue with Google).
+Coming: invitations, password reset, two-factor.
 
 ## The big idea: one login, a membership per wholesaler
 
@@ -219,6 +220,74 @@ never reaches server logs or other sites. The page posts it to `verify-email`.
 **Turnstile in development** uses Cloudflare's official always-pass test keys, so any token works
 locally. Production needs real keys in `TURNSTILE_SECRET_KEY` (and the site key in the frontend).
 
+## Continue with Google (step 4)
+
+### Why it goes through a central address
+
+Google only accepts sign-ins from addresses registered in advance, and won't take a wildcard
+like `*.vendoloop.com.au`. So every wholesaler's site uses one central address and comes back:
+
+```
+northside.vendoloop.com.au   [Continue with Google]
+  → vendoloop.com.au/api/v1/accounts/google/start?tenant=northside&ts=<Turnstile token>
+  → Google: person picks their account
+  → vendoloop.com.au/api/v1/accounts/google/callback      (we check everything here)
+  → northside.vendoloop.com.au/auth/google#code=<one-time code>
+  → the page POSTs the code to /api/v1/accounts/google/complete → signed in
+```
+
+If they're new here (`membership: null`), the page shows the business details form and posts
+it to `apply`. Their email is already confirmed by Google, so the application goes straight
+to the wholesaler.
+
+### Protections
+
+| Protection | What it stops |
+|---|---|
+| **state** (random; kept on our server and in an httpOnly cookie on the central site; must match both; works once) | Someone tricking your browser into finishing *their* Google sign-in |
+| **PKCE** (S256) | A stolen Google code being used by anyone but our server |
+| **nonce** | Replaying an old Google identity token |
+| **Identity token checked by Google's library**: signature, audience = our client id, issuer, expiry | Forged or borrowed tokens |
+| **Google must say the email is verified** | Unverified Google accounts |
+| **Only ever redirects to a real, active wholesaler's site** (or Vendoloop's own) | Being used to bounce people to a scam site |
+| **Hand-off code: 60 seconds, works once, only on its own wholesaler's site**, in the `#` part of the URL | Codes being reused or leaking into logs |
+| Turnstile and rate limits on start | Bots |
+
+### Linking accounts
+
+| Situation | Result |
+|---|---|
+| Google id seen before | Signs in to that login |
+| A **confirmed** login with the same email | Google is linked to it; the password keeps working too |
+| An **unconfirmed** login with the same email | Someone may have signed up with this person's email. Google proves the real owner is here, so **that password is removed, every session is signed out**, and the account is theirs (audited as `account.claimed_by_google`). Any application it made now goes to the wholesaler |
+| Nobody | A new login with **no password** (Google only), email confirmed |
+| A switched-off login | Refused (`account_disabled`) |
+
+Errors come back to the wholesaler's sign-in page as `#google_error=<code>`:
+`google_sign_in_failed`, `google_not_configured`, `bot_check_failed`, `account_disabled`.
+
+### Endpoints
+
+| Method | URL | Where | Does |
+|---|---|---|---|
+| GET | `/api/v1/accounts/google/start?tenant=&ts=` | Central address | Redirects to Google |
+| GET | `/api/v1/accounts/google/callback` | Central address | Google returns here; redirects to the wholesaler's site |
+| POST | `/api/v1/accounts/google/complete` | Wholesaler's site | `{code}` → same reply as `login` |
+
+### Setting up Google (one-off, about 10 minutes)
+
+1. Go to https://console.cloud.google.com and create a project called "Vendoloop".
+2. **APIs & Services → OAuth consent screen**: External; app name "Vendoloop"; your support
+   email; scopes `openid`, `email`, `profile` only.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID** → "Web application".
+4. **Authorised redirect URIs**, add both:
+   - `http://localhost:5174/api/v1/accounts/google/callback` (development)
+   - `https://vendoloop.com.au/api/v1/accounts/google/callback` (production)
+
+   No "JavaScript origins" are needed: everything goes through the server.
+5. Copy the client ID and secret into `backend/.env` as `GOOGLE_CLIENT_ID` and
+   `GOOGLE_CLIENT_SECRET`. **Never commit them or paste them anywhere else.**
+
 ## Password security
 
 - Hashed with **Argon2id** (the strongest option Django supports). Stored hashes start with
@@ -229,6 +298,12 @@ locally. Production needs real keys in `TURNSTILE_SECRET_KEY` (and the site key 
   that the real settings still use Argon2.
 
 ## Tests
+
+`backend/accounts/tests/test_google.py`: PKCE/state/nonce on the redirect, the verifier
+matching the challenge, state must match the cookie and works once, wrong nonce, unverified
+Google email, cancelling at Google, only redirecting to our sites, all four linking cases
+(including taking back a squatted email), disabled accounts, the hand-off code (once, own
+site only, made-up), new-device alerts, and the token audience check.
 
 `backend/accounts/tests/test_signup.py`, `test_approvals.py`, `test_bot_protection.py`: the
 full signup journey, same reply for existing emails, every bad field, breached and similar

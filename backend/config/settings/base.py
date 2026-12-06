@@ -123,6 +123,7 @@ THROTTLE_RATES = {
     "resend_ip": "10/h",
     "resend_email": "3/h",
     "apply_user": "10/h",
+    "google_ip": "30/h",
 }
 
 # Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.
@@ -167,6 +168,12 @@ DEVICE_COOKIE = {
     "samesite": "Lax",
     "max_age": 60 * 60 * 24 * 400,
 }
+
+# --- Continue with Google ----------------------------------------------------------------
+# From Google Cloud Console → APIs & Services → Credentials → OAuth client (Web application).
+# Authorised redirect URI: {PLATFORM_URL}/api/v1/accounts/google/callback
+GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
+GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", default="")
 
 # --- Email --------------------------------------------------------------------------------
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Vendoloop <no-reply@vendoloop.com.au>")

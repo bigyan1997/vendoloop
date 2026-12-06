@@ -53,6 +53,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     full_name = models.CharField(max_length=150)
     phone = models.CharField(max_length=20, blank=True, validators=[validate_au_phone])
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    # Google's permanent id for this person ("sub"), set the first time they use Google.
+    google_sub = models.CharField(max_length=255, unique=True, null=True, blank=True)
     # Platform staff only (Vendoloop's Django admin). Wholesaler roles live on Membership.
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)

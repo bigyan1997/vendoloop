@@ -1,6 +1,7 @@
 """Account endpoints. Thin: check input, call a service, return the result."""
 
 from django.conf import settings
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -8,7 +9,10 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from . import audit, services, sessions
+from tenants.models import Tenant
+from tenants.selectors import get_active_tenant_by_slug, tenant_url
+
+from . import audit, google_auth, services, sessions
 from .bot_protection import is_honeypot_filled, verify_turnstile
 from .models import Customer
 from .permissions import IsTenantAdmin
@@ -24,6 +28,7 @@ from .serializers import (
 )
 from .throttling import (
     ApplyUserThrottle,
+    GoogleIPThrottle,
     LoginEmailThrottle,
     LoginIPThrottle,
     RefreshIPThrottle,
@@ -95,8 +100,11 @@ def login_view(request):
     verify_turnstile(data.pop("turnstile_token"), audit.client_ip(request))
     device_id, new_device = _device_id(request)
     user, session = services.log_in(request, device_id=device_id, **data)
-    access, refresh = sessions.issue_tokens(user, request.tenant, session)
+    return _login_response(request, user, session, new_device, device_id)
 
+
+def _login_response(request, user, session, new_device, device_id):
+    access, refresh = sessions.issue_tokens(user, request.tenant, session)
     response = Response({"access": access, **me_data(user, get_membership(user, request.tenant))})
     _set_refresh_cookie(response, refresh)
     if new_device:
@@ -246,3 +254,82 @@ def customer_reject_view(request, pk):
     customer = get_object_or_404(_tenant_customers(request), pk=pk)
     customer = services.reject_customer(request, customer)
     return Response(CustomerAdminSerializer(customer).data)
+
+
+# --- Continue with Google (see google_auth.py for the whole flow) -------------------------------
+
+GOOGLE_STATE_COOKIE = "vl_google_state"
+GOOGLE_COOKIE_PATH = "/api/v1/accounts/google/"
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+@throttle_classes([GoogleIPThrottle])
+def google_start_view(request):
+    """On Vendoloop's own address. ?tenant=<slug>&ts=<Turnstile token>"""
+    if request.tenant is not None:
+        raise NotFound("Start Google sign-in from the central address.")
+    tenant = get_active_tenant_by_slug(str(request.query_params.get("tenant", "")))
+    if tenant is None:
+        raise NotFound("No wholesaler at this address.")
+    try:
+        verify_turnstile(request.query_params.get("ts"), audit.client_ip(request))
+        url, state = google_auth.start(tenant.id)
+    except services.DomainError as error:
+        return HttpResponseRedirect(tenant_url(tenant, f"/login#google_error={error.code}"))
+    response = HttpResponseRedirect(url)
+    response.set_cookie(
+        GOOGLE_STATE_COOKIE,
+        state,
+        max_age=google_auth.STATE_TTL,
+        path=GOOGLE_COOKIE_PATH,
+        secure=settings.REFRESH_COOKIE["secure"],
+        httponly=True,
+        samesite="Lax",  # must survive the top-level redirect back from Google
+    )
+    return response
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+@throttle_classes([GoogleIPThrottle])
+def google_callback_view(request):
+    """Google sends the browser here. Always ends with a redirect to a wholesaler's site
+    (or Vendoloop's own site if we can't tell which one), never to anywhere else."""
+    tenant = None
+    try:
+        state_data = google_auth.take_state(
+            request.query_params.get("state"), request.COOKIES.get(GOOGLE_STATE_COOKIE)
+        )
+        tenant = Tenant.objects.filter(pk=state_data["tenant_id"], is_active=True).first()
+        if tenant is None or request.query_params.get("error"):
+            raise google_auth.GoogleSignInFailed()
+        claims = google_auth.checked_claims(request.query_params.get("code", ""), state_data)
+        request.tenant = tenant  # for the audit log
+        user = services.user_from_google(request, claims)
+        code = google_auth.make_handoff_code(user.id, tenant.id)
+        target = tenant_url(tenant, f"/auth/google#code={code}")
+    except services.DomainError as error:
+        base = tenant_url(tenant, "/login") if tenant else settings.PLATFORM_URL + "/"
+        target = f"{base}#google_error={error.code}"
+    response = HttpResponseRedirect(target)
+    response.delete_cookie(GOOGLE_STATE_COOKIE, path=GOOGLE_COOKIE_PATH)
+    return response
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([GoogleIPThrottle])
+def google_complete_view(request):
+    """On the wholesaler's site: swap the one-time code for a normal sign-in."""
+    _require_app_header(request)
+    _require_tenant_site(request)
+    serializer = TokenSerializer(data={"token": request.data.get("code", "")})
+    serializer.is_valid(raise_exception=True)
+    user_id = google_auth.take_handoff_code(serializer.validated_data["token"], request.tenant.id)
+    user = services.User.objects.filter(pk=user_id, is_active=True).first()
+    if user is None:
+        raise services.AccountDisabled()
+    device_id, new_device = _device_id(request)
+    user, session = services.finish_login(request, user, device_id=device_id, method="google")
+    return _login_response(request, user, session, new_device, device_id)

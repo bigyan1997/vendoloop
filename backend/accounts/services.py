@@ -15,7 +15,7 @@ from tenants.selectors import tenant_url
 from . import audit, emails
 from .models import Customer, LoginSession, Membership, Role, User
 from .selectors import admin_memberships, get_membership
-from .sessions import is_known_device, start_session
+from .sessions import is_known_device, sign_out_everywhere, start_session
 
 VERIFY_SALT = "accounts.verify-email"
 VERIFY_MAX_AGE = 60 * 60 * 24 * 3  # 3 days
@@ -45,7 +45,12 @@ def log_in(request, *, email: str, password: str, device_id: str) -> tuple[User,
         raise InvalidCredentials()
     if not user.email_verified:
         raise EmailNotVerified()
+    return finish_login(request, user, device_id=device_id, method="password")
 
+
+def finish_login(request, user, *, device_id: str, method: str) -> tuple[User, LoginSession]:
+    """Start a session after the person has proved who they are (password or Google)."""
+    tenant = request.tenant
     known_device = is_known_device(user, device_id)
     had_sessions = user.login_sessions.exists()
     session = start_session(
@@ -56,7 +61,14 @@ def log_in(request, *, email: str, password: str, device_id: str) -> tuple[User,
         ip=audit.client_ip(request),
     )
     update_last_login(None, user)
-    audit.record("login.succeeded", tenant=tenant, actor=user, target=session, request=request)
+    audit.record(
+        "login.succeeded",
+        tenant=tenant,
+        actor=user,
+        target=session,
+        request=request,
+        method=method,
+    )
     if had_sessions and not known_device:
         emails.new_sign_in(user, session, site_name=tenant.name if tenant else "Vendoloop")
     return user, session
@@ -157,14 +169,18 @@ def confirm_email(request, *, token: str) -> User:
     user.email_verified_at = timezone.now()
     user.save(update_fields=["email_verified_at"])
     audit.record("email.verified", tenant=request.tenant, actor=user, request=request)
-    # Applications waiting on this confirmation now go to the wholesalers.
+    _release_unverified_applications(user)
+    return user
+
+
+def _release_unverified_applications(user) -> None:
+    """Applications waiting on email confirmation now go to the wholesalers."""
     for customer in Customer.objects.filter(
         memberships__user=user, status=Customer.Status.UNVERIFIED
     ).select_related("tenant"):
         customer.status = Customer.Status.PENDING
         customer.save(update_fields=["status", "updated_at"])
-        _notify_admins_of_application(customer)
-    return user
+        transaction.on_commit(lambda c=customer: _notify_admins_of_application(c))
 
 
 def apply_as_existing_user(request, **business) -> Customer:
@@ -234,3 +250,55 @@ def _decide(request, customer: Customer, status: str) -> Customer:
     link = tenant_url(customer.tenant, "/")
     transaction.on_commit(lambda: emails.application_decided(recipients, customer, link))
     return customer
+
+
+# --- Continue with Google ---------------------------------------------------------------------
+
+
+class AccountDisabled(DomainError):
+    status_code = 403
+    code = "account_disabled"
+    default_message = "This account has been switched off. Please contact support."
+
+
+@transaction.atomic
+def user_from_google(request, claims: dict) -> User:
+    """Find or create the login for a Google identity (email already verified by Google).
+
+    1. Known Google id → that user.
+    2. A login with the same email:
+       - confirmed: link Google to it.
+       - NOT confirmed: someone may have signed up with this person's email to squat on it.
+         Google proves the real owner is here, so remove that password, sign out every
+         session, and hand the account to them.
+    3. Otherwise create a new login with no password.
+    """
+    sub, email = claims["sub"], claims["email"].strip().lower()
+    user = User.objects.select_for_update().filter(google_sub=sub).first()
+    if user is None:
+        user = User.objects.select_for_update().filter(email=email).first()
+        if user is None:
+            user = User.objects.create_user(
+                email,
+                None,
+                full_name=(claims.get("name") or email.split("@")[0])[:150],
+                google_sub=sub,
+                email_verified_at=timezone.now(),
+            )
+            audit.record("signup.google", tenant=request.tenant, actor=user, request=request)
+            return user
+        if not user.email_verified:
+            user.set_unusable_password()
+            user.email_verified_at = timezone.now()
+            user.google_sub = sub
+            user.save(update_fields=["password", "email_verified_at", "google_sub"])
+            sign_out_everywhere(user)
+            audit.record("account.claimed_by_google", actor=user, request=request)
+            _release_unverified_applications(user)
+        else:
+            user.google_sub = sub
+            user.save(update_fields=["google_sub"])
+            audit.record("account.google_linked", actor=user, request=request)
+    if not user.is_active:
+        raise AccountDisabled()
+    return user

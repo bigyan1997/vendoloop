@@ -4,6 +4,16 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**Google sign-in through one central address, no extra library.** Google won't accept
+wildcard subdomains, so all wholesalers' sites go through `vendoloop.com.au` and hand back
+with a 60-second one-time code. Google's own `google-auth` checks the identity token; a few
+lines of standard-library code fetch Google's keys instead of adding `requests`.
+
+**An unconfirmed signup loses to the real owner.** If someone signs up with an email but never
+confirms it, and the real owner later uses Google with that email, the unconfirmed password is
+removed and every session signed out. *Why:* otherwise anyone could pre-register a café's
+email and keep a way in.
+
 **Bot protection fails closed; breach check fails open.** If Cloudflare Turnstile can't be
 checked, the request is refused. If Have I Been Pwned is down, the password is allowed (the
 other password rules still apply). *Why:* a bot getting through is worse than a short outage
