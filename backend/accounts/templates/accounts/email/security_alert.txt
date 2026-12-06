@@ -1,0 +1,15 @@
+{% autoescape off %}Security change on your Vendoloop account
+Hi {{ user.full_name }},
+
+{{ action }}.
+
+When: {{ when }} (Sydney time)
+IP address: {{ ip }}
+
+If this was you, there's nothing to do.
+
+If it wasn't you, use "Forgot password" on the sign-in page straight away, then contact
+the business you order from (or Vendoloop support).
+
+Vendoloop
+{% endautoescape %}

@@ -4,6 +4,11 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**Two-factor required for wholesaler admins and platform staff, optional for cafés.**
+Built with the standard library (TOTP) plus the `cryptography` library that `google-auth`
+already brings in, to encrypt the secrets. *Why:* an admin account can see every café's
+prices and orders; a stolen password alone shouldn't be enough.
+
 **Audit entries for failures are written outside the transaction.** Twice now a "failed"
 audit entry (stolen-token sign-out in step 2, wrong current password in step 6) was rolled back
 together with the error that followed. *Rule:* record failures, and anything that must

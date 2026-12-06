@@ -50,3 +50,8 @@ class AuditEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+from .admin_auth import install as _install_admin_two_factor  # noqa: E402
+
+_install_admin_two_factor()

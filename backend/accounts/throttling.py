@@ -81,3 +81,11 @@ class ResetEmailThrottle(LoginEmailThrottle):
 
 class PasswordChangeUserThrottle(ApplyUserThrottle):
     scope = "password_change_user"
+
+
+class TwoFactorIPThrottle(LoginIPThrottle):
+    scope = "two_factor_ip"
+
+
+class TwoFactorUserThrottle(ApplyUserThrottle):
+    scope = "two_factor_user"

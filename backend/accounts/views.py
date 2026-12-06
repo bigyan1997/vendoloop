@@ -13,16 +13,29 @@ from rest_framework.response import Response
 from tenants.models import Tenant
 from tenants.selectors import get_active_tenant_by_slug, tenant_url
 
-from . import audit, google_auth, invitations, passwords, services, sessions
+from . import (
+    audit,
+    challenges,
+    emails,
+    google_auth,
+    invitations,
+    passwords,
+    services,
+    sessions,
+    two_factor,
+)
 from .bot_protection import is_honeypot_filled, verify_turnstile
-from .models import Customer, Invitation
+from .models import Customer, Invitation, LoginSession
 from .permissions import IsTenantAdmin, IsTenantOwner
 from .selectors import current_membership, get_membership
 from .serializers import (
     AcceptInvitationSerializer,
     AddCustomerSerializer,
     BusinessSerializer,
+    ChallengeSerializer,
+    CodeSerializer,
     CustomerAdminSerializer,
+    DisableTwoFactorSerializer,
     EmailOnlySerializer,
     InvitationSerializer,
     InviteStaffSerializer,
@@ -47,6 +60,8 @@ from .throttling import (
     ResetIPThrottle,
     SignupEmailThrottle,
     SignupIPThrottle,
+    TwoFactorIPThrottle,
+    TwoFactorUserThrottle,
 )
 
 CHECK_EMAIL = {"detail": "Thanks! Check your email for the next step."}
@@ -109,8 +124,19 @@ def login_view(request):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
     verify_turnstile(data.pop("turnstile_token"), audit.client_ip(request))
+    user = services.check_password_login(request, **data)
+    return _sign_in_or_challenge(request, user, method="password")
+
+
+def _sign_in_or_challenge(request, user, *, method: str):
+    """Sign in, unless the person has two-factor on: then ask for a code first."""
+    if two_factor.is_enabled(user):
+        challenge = challenges.create(
+            user_id=user.pk, tenant_id=request.tenant.id if request.tenant else None, method=method
+        )
+        return Response({"two_factor_required": True, "challenge": challenge})
     device_id, new_device = _device_id(request)
-    user, session = services.log_in(request, device_id=device_id, **data)
+    user, session = services.finish_login(request, user, device_id=device_id, method=method)
     return _login_response(request, user, session, new_device, device_id)
 
 
@@ -343,9 +369,7 @@ def google_complete_view(request):
     user = services.User.objects.filter(pk=user_id, is_active=True).first()
     if user is None:
         raise services.AccountDisabled()
-    device_id, new_device = _device_id(request)
-    user, session = services.finish_login(request, user, device_id=device_id, method="google")
-    return _login_response(request, user, session, new_device, device_id)
+    return _sign_in_or_challenge(request, user, method="google")
 
 
 # --- Invitations ------------------------------------------------------------------------------
@@ -429,9 +453,7 @@ def invitation_accept_view(request):
         user = invitations.accept(request, **serializer.validated_data)
     except DjangoValidationError as error:
         raise ValidationError({"password": error.messages}) from error
-    device_id, new_device = _device_id(request)
-    user, session = services.finish_login(request, user, device_id=device_id, method="invitation")
-    return _login_response(request, user, session, new_device, device_id)
+    return _sign_in_or_challenge(request, user, method="invitation")
 
 
 # --- Passwords --------------------------------------------------------------------------------
@@ -486,3 +508,162 @@ def password_change_view(request):
         ip=audit.client_ip(request),
     )
     return _login_response(request, user, session, new_device, device_id)
+
+
+# --- Two-factor sign-in -----------------------------------------------------------------------
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([TwoFactorIPThrottle])
+def login_two_factor_view(request):
+    """Second step of signing in: {challenge, code} (app code or backup code)."""
+    _require_app_header(request)
+    serializer = ChallengeSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    challenge, code = serializer.validated_data["challenge"], serializer.validated_data["code"]
+    data = challenges.peek(challenge, request.tenant.id if request.tenant else None)
+    user = services.User.objects.filter(pk=data["user_id"], is_active=True).first()
+    if user is None:
+        raise challenges.ChallengeInvalid()
+    try:
+        kind = two_factor.verify(user, code)
+    except two_factor.TwoFactorError:
+        challenges.record_failure(challenge, data)
+        audit.record("login.two_factor_failed", tenant=request.tenant, actor=user, request=request)
+        raise
+    if not challenges.use_up(challenge):
+        raise challenges.ChallengeInvalid()
+    if kind == "backup":
+        emails.security_alert(user, "A backup code was used to sign in", audit.client_ip(request))
+    device_id, new_device = _device_id(request)
+    user, session = services.finish_login(
+        request, user, device_id=device_id, method=f"{data['method']}+2fa"
+    )
+    return _login_response(request, user, session, new_device, device_id)
+
+
+@api_view(["GET"])
+def two_factor_status_view(request):
+    return Response(
+        {
+            "enabled": two_factor.is_enabled(request.user),
+            "required": two_factor.is_required(request.user),
+            "backup_codes_left": two_factor.backup_codes_left(request.user),
+        }
+    )
+
+
+@api_view(["POST"])
+@throttle_classes([TwoFactorUserThrottle])
+def two_factor_setup_view(request):
+    """Step 1: a new secret. The page shows it as a QR code (otpauth_uri) and as text."""
+    _require_app_header(request)
+    secret, uri = two_factor.start_setup(request.user)
+    return Response({"secret": secret, "otpauth_uri": uri})
+
+
+@api_view(["POST"])
+@throttle_classes([TwoFactorUserThrottle])
+def two_factor_confirm_view(request):
+    """Step 2: the first code from the app. Returns backup codes, shown once."""
+    _require_app_header(request)
+    serializer = CodeSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    codes = two_factor.confirm_setup(request.user, serializer.validated_data["code"])
+    audit.record("two_factor.enabled", tenant=request.tenant, actor=request.user, request=request)
+    emails.security_alert(
+        request.user, "Two-factor sign-in was turned on", audit.client_ip(request)
+    )
+    return Response({"backup_codes": codes})
+
+
+@api_view(["POST"])
+@throttle_classes([TwoFactorUserThrottle])
+def two_factor_backup_codes_view(request):
+    """New backup codes (the old ones stop working). Needs a current app code."""
+    _require_app_header(request)
+    serializer = CodeSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    two_factor.verify(request.user, serializer.validated_data["code"])
+    codes = two_factor.new_backup_codes(request.user)
+    audit.record(
+        "two_factor.backup_codes_replaced",
+        tenant=request.tenant,
+        actor=request.user,
+        request=request,
+    )
+    emails.security_alert(request.user, "New backup codes were created", audit.client_ip(request))
+    return Response({"backup_codes": codes})
+
+
+@api_view(["POST"])
+@throttle_classes([TwoFactorUserThrottle])
+def two_factor_disable_view(request):
+    """Cafés only (it's required for admins). Needs a code, and the password if they have one."""
+    _require_app_header(request)
+    serializer = DisableTwoFactorSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    user = request.user
+    if user.has_usable_password() and not user.check_password(
+        serializer.validated_data.get("password", "")
+    ):
+        raise passwords.WrongCurrentPassword()
+    two_factor.verify(user, serializer.validated_data["code"])
+    two_factor.disable(user)
+    audit.record("two_factor.disabled", tenant=request.tenant, actor=user, request=request)
+    emails.security_alert(user, "Two-factor sign-in was turned off", audit.client_ip(request))
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Signed-in devices --------------------------------------------------------------------------
+
+
+def _session_data(session: LoginSession, current_sid) -> dict:
+    return {
+        "id": session.id,
+        "site": session.tenant.name if session.tenant else "Vendoloop",
+        "device": session.user_agent or "Unknown device",
+        "ip_address": session.ip_address,
+        "signed_in_at": session.created_at,
+        "last_active_at": session.last_used_at,
+        "this_device": session.id == current_sid,
+    }
+
+
+@api_view(["GET"])
+def session_list_view(request):
+    current_sid = request.auth.get("sid") if request.auth else None
+    active = LoginSession.objects.filter(user=request.user, revoked_at=None).select_related(
+        "tenant"
+    )
+    return Response([_session_data(s, current_sid) for s in active])
+
+
+@api_view(["POST"])
+def session_revoke_view(request, pk):
+    _require_app_header(request)
+    session = get_object_or_404(LoginSession, pk=pk, user=request.user, revoked_at=None)
+    sessions.revoke_session(session)
+    audit.record(
+        "session.revoked",
+        tenant=request.tenant,
+        actor=request.user,
+        target=session,
+        request=request,
+    )
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+def session_revoke_others_view(request):
+    _require_app_header(request)
+    current_sid = request.auth.get("sid") if request.auth else None
+    for session in LoginSession.objects.filter(user=request.user, revoked_at=None).exclude(
+        pk=current_sid
+    ):
+        sessions.revoke_session(session)
+    audit.record(
+        "session.revoked_others", tenant=request.tenant, actor=request.user, request=request
+    )
+    return Response(status=status.HTTP_204_NO_CONTENT)

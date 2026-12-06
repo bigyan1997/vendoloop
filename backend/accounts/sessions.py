@@ -144,3 +144,10 @@ def sign_out_everywhere(user) -> None:
     )
     for outstanding in OutstandingToken.objects.filter(user=user, blacklistedtoken__isnull=True):
         BlacklistedToken.objects.get_or_create(token=outstanding)
+
+
+def revoke_session(session: LoginSession) -> None:
+    """Sign out one device: its refresh token stops working (access token lasts <= 10 min)."""
+    LoginSession.objects.filter(pk=session.pk, revoked_at__isnull=True).update(
+        revoked_at=timezone.now()
+    )

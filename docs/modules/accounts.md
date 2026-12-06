@@ -7,9 +7,8 @@ Who can sign in, and what they can do at each wholesaler. It also holds the **ca
 
 Built in steps. Done so far: **step 1** (models, Argon2, audit log), **step 2** (login, tokens, sessions) and
 **step 3** (café signup, email confirmation, approval queue, bot protection) **step 4**
-(Continue with Google) **step 5** (invitations) and
-**step 6** (password reset and change).
-Coming: two-factor sign-in and the signed-in devices list.
+(Continue with Google) **step 5** (invitations),
+**step 6** (password reset and change) and **step 7** (two-factor sign-in, signed-in devices).
 
 ## The big idea: one login, a membership per wholesaler
 
@@ -83,6 +82,12 @@ Statuses:
 | `expires_at` | 7 days after sending (or re-sending) |
 | `accepted_at`, `revoked_at` | Used or cancelled. Either way the link is dead |
 | `invited_by` | Who sent it |
+
+### `TwoFactorDevice` and `BackupCode`
+
+A person's authenticator app: the shared secret (**encrypted**), when it was confirmed, and the
+last time step used (so a code can't be replayed). Ten backup codes per person, each stored as
+a **SHA-256 hash** and usable once.
 
 ### `LoginSession` (one signed-in device)
 
@@ -369,6 +374,72 @@ Rules:
   `password-change` tells them to (400 `no_password_yet`).
 - Failed "current password" attempts are audited (`password.change_failed`).
 
+## Two-factor sign-in and signed-in devices (step 7)
+
+### Who needs it
+
+| Who | Two-factor |
+|---|---|
+| Wholesaler **owners and staff** | **Required.** Until it's on, every admin endpoint answers 403 "Turn on two-factor sign-in to use the wholesaler admin." They can't turn it off |
+| **Vendoloop platform staff** (Django admin) | **Required.** The `/django-admin/` sign-in form asks for the code too |
+| **Cafés** | Optional. They can turn it on and off |
+
+`me` includes `"two_factor": {"enabled": ..., "required": ...}` so the app knows when to send
+someone to the setup screen.
+
+### Signing in with it
+
+Every sign-in path (password, Google, accepting an invitation) checks for two-factor. If it's
+on, the reply is `{"two_factor_required": true, "challenge": "..."}` instead of tokens. The app
+then posts `{challenge, code}` to `login/2fa`. `code` can be the 6-digit app code or a backup code.
+
+- A challenge lasts **5 minutes**, works **once**, only on **its own site**, and dies after
+  **5 wrong codes**. Wrong codes are audited (`login.two_factor_failed`).
+- An app code works **once** (a copied code can't be replayed), with **±30 seconds** of clock
+  drift allowed.
+- Using a **backup code** sends an alert email.
+
+### Setting it up
+
+1. `POST 2fa/setup` → `{secret, otpauth_uri}`. The app shows the URI as a QR code (and the
+   secret as text for manual entry).
+2. The person scans it in Google Authenticator, Microsoft Authenticator, 1Password, etc.
+3. `POST 2fa/confirm {code}` → it's on, and the reply has **10 backup codes, shown once**.
+   An alert email is sent.
+
+For platform staff (and to reset a lost phone from the server):
+
+```bash
+python manage.py setup_two_factor ops@vendoloop.com.au           # first time
+python manage.py setup_two_factor ops@vendoloop.com.au --reset   # lost phone
+```
+
+### Endpoints
+
+| Method | URL | Who | Does |
+|---|---|---|---|
+| POST | `/api/v1/accounts/login/2fa` | Public (rate-limited) | `{challenge, code}` → signed in |
+| GET | `/api/v1/accounts/2fa` | Signed in | `{enabled, required, backup_codes_left}` |
+| POST | `/api/v1/accounts/2fa/setup` | Signed in | New secret + `otpauth_uri` |
+| POST | `/api/v1/accounts/2fa/confirm` | Signed in | `{code}` → on; returns backup codes |
+| POST | `/api/v1/accounts/2fa/backup-codes` | Signed in | `{code}` → 10 new backup codes (old ones die) |
+| POST | `/api/v1/accounts/2fa/disable` | Signed in, cafés only | `{code, password}` → off |
+| GET | `/api/v1/accounts/sessions` | Signed in | Signed-in devices: site, browser, IP, when, `this_device` |
+| POST | `/api/v1/accounts/sessions/{id}/revoke` | Signed in | Sign out that device |
+| POST | `/api/v1/accounts/sessions/revoke-others` | Signed in | Sign out every other device |
+
+Every change (on, off, new backup codes) is audited and emails a security alert.
+Signing out a device stops its refresh token straight away; its current access token
+runs out within 10 minutes.
+
+### How it's built
+
+- TOTP (RFC 6238): 6 digits, 30-second steps, HMAC-SHA1, written with Python's standard
+  library and checked against the RFC's test vector.
+- The secret is encrypted with **Fernet** (`common/crypto.py`, from the `cryptography`
+  library that Google's library already depends on), using `FIELD_ENCRYPTION_KEY`.
+  Production refuses to start without that key. Several keys can be listed to rotate them.
+
 ## Password security
 
 - Hashed with **Argon2id** (the strongest option Django supports). Stored hashes start with
@@ -379,6 +450,16 @@ Rules:
   that the real settings still use Argon2.
 
 ## Tests
+
+`backend/accounts/tests/test_two_factor.py`: the RFC test vector, clock drift, the challenge
+step (no tokens before the code, right/wrong code, 5 tries, once only, own site only),
+codes can't be replayed, backup codes (once, alert email, hashed), the secret is encrypted,
+admins blocked until it's on and can't turn it off, the setup flow, cafés turning it off,
+Google sign-in asking for the code, the devices list and signing devices out, and the
+Django admin needing the code.
+
+Test staff have two-factor on by default (`StaffMembershipFactory(two_factor=False)` for one
+without), and the test `login()` helper answers the code step automatically.
 
 `backend/accounts/tests/test_passwords.py`: same reply for known and unknown emails, the bot
 check, reset signing out everywhere with an alert email, once-only and tampered links, weak

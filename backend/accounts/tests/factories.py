@@ -1,10 +1,23 @@
 import factory
 from django.utils import timezone
 
-from accounts.models import Customer, Membership, Role, User
+from accounts.models import Customer, Membership, Role, TwoFactorDevice, User
+from common import crypto
 from tenants.tests.factories import TenantFactory
 
 TEST_PASSWORD = "correct-horse-battery"
+TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+
+
+def give_two_factor(user) -> TwoFactorDevice:
+    device, _ = TwoFactorDevice.objects.get_or_create(
+        user=user,
+        defaults={
+            "secret_encrypted": crypto.encrypt(TEST_TOTP_SECRET),
+            "confirmed_at": timezone.now(),
+        },
+    )
+    return device
 
 
 class UserFactory(factory.django.DjangoModelFactory):
@@ -49,9 +62,18 @@ class CafeMembershipFactory(factory.django.DjangoModelFactory):
 
 
 class StaffMembershipFactory(factory.django.DjangoModelFactory):
+    """Owners/staff have two-factor on by default (it's required for them).
+    Pass two_factor=False to get one who hasn't set it up yet."""
+
     class Meta:
         model = Membership
+        skip_postgeneration_save = True
 
     tenant = factory.SubFactory(TenantFactory)
     user = factory.SubFactory(UserFactory)
     role = Role.TENANT_OWNER
+
+    @factory.post_generation
+    def two_factor(obj, create, extracted, **kwargs):
+        if create and extracted is not False:
+            give_two_factor(obj.user)

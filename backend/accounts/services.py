@@ -34,8 +34,9 @@ class EmailNotVerified(DomainError):
     default_message = "Please confirm your email address first. Check your inbox for the link."
 
 
-def log_in(request, *, email: str, password: str, device_id: str) -> tuple[User, LoginSession]:
-    """Check the password and start a session. Raises InvalidCredentials / EmailNotVerified."""
+def check_password_login(request, *, email: str, password: str) -> User:
+    """Check email + password. Raises InvalidCredentials / EmailNotVerified.
+    Signing in happens next (finish_login), possibly after a two-factor code."""
     tenant = request.tenant
     # Django's backend also runs the password hasher for unknown emails, so the response
     # takes the same time either way (no timing leak).
@@ -45,7 +46,7 @@ def log_in(request, *, email: str, password: str, device_id: str) -> tuple[User,
         raise InvalidCredentials()
     if not user.email_verified:
         raise EmailNotVerified()
-    return finish_login(request, user, device_id=device_id, method="password")
+    return user
 
 
 def finish_login(request, user, *, device_id: str, method: str) -> tuple[User, LoginSession]:

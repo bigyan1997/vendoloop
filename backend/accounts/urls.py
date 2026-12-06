@@ -4,6 +4,15 @@ from . import views
 
 urlpatterns = [
     path("login", views.login_view, name="login"),
+    path("login/2fa", views.login_two_factor_view, name="login-2fa"),
+    path("2fa", views.two_factor_status_view, name="2fa-status"),
+    path("2fa/setup", views.two_factor_setup_view, name="2fa-setup"),
+    path("2fa/confirm", views.two_factor_confirm_view, name="2fa-confirm"),
+    path("2fa/backup-codes", views.two_factor_backup_codes_view, name="2fa-backup-codes"),
+    path("2fa/disable", views.two_factor_disable_view, name="2fa-disable"),
+    path("sessions", views.session_list_view, name="session-list"),
+    path("sessions/revoke-others", views.session_revoke_others_view, name="session-revoke-others"),
+    path("sessions/<int:pk>/revoke", views.session_revoke_view, name="session-revoke"),
     path("token/refresh", views.refresh_view, name="token-refresh"),
     path("logout", views.logout_view, name="logout"),
     path("me", views.me_view, name="me"),

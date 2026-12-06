@@ -10,6 +10,8 @@ class LoginSerializer(serializers.Serializer):
 
 
 def me_data(user, membership: Membership | None) -> dict:
+    from . import two_factor
+
     customer = membership.customer if membership and membership.customer_id else None
     return {
         "user": {
@@ -17,6 +19,11 @@ def me_data(user, membership: Membership | None) -> dict:
             "email": user.email,
             "full_name": user.full_name,
             "email_verified": user.email_verified,
+            "has_password": user.has_usable_password(),
+        },
+        "two_factor": {
+            "enabled": two_factor.is_enabled(user),
+            "required": two_factor.is_required(user),
         },
         "membership": (
             {
@@ -167,3 +174,22 @@ class ResetConfirmSerializer(serializers.Serializer):
 class PasswordChangeSerializer(serializers.Serializer):
     current_password = serializers.CharField(max_length=256, trim_whitespace=False)
     new_password = serializers.CharField(max_length=256, trim_whitespace=False)
+
+
+# --- Two-factor and sessions ------------------------------------------------------------------
+
+
+class CodeSerializer(serializers.Serializer):
+    code = serializers.CharField(max_length=20)
+
+
+class ChallengeSerializer(serializers.Serializer):
+    challenge = serializers.CharField(max_length=200)
+    code = serializers.CharField(max_length=20)
+
+
+class DisableTwoFactorSerializer(serializers.Serializer):
+    code = serializers.CharField(max_length=20)
+    password = serializers.CharField(
+        max_length=256, trim_whitespace=False, required=False, allow_blank=True
+    )

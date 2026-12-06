@@ -79,3 +79,19 @@ def password_changed(user, request_ip: str | None) -> None:
         [user.email],
         {"user": user, "when": sydney_time_text(timezone.now()), "ip": request_ip or "unknown"},
     )
+
+
+def security_alert(user, action: str, request_ip: str | None) -> None:
+    """e.g. action="Two-factor sign-in was turned on"."""
+    from django.utils import timezone
+
+    _send(
+        "security_alert",
+        [user.email],
+        {
+            "user": user,
+            "action": action,
+            "when": sydney_time_text(timezone.now()),
+            "ip": request_ip or "unknown",
+        },
+    )

@@ -128,6 +128,8 @@ THROTTLE_RATES = {
     "reset_ip": "10/h",
     "reset_email": "3/h",
     "password_change_user": "10/h",
+    "two_factor_ip": "10/m",
+    "two_factor_user": "20/h",
 }
 
 # Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.
@@ -172,6 +174,9 @@ DEVICE_COOKIE = {
     "samesite": "Lax",
     "max_age": 60 * 60 * 24 * 400,
 }
+
+# Key(s) for encrypting stored secrets (common/crypto.py). Comma-separated, newest first.
+FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY", default="")
 
 # Password reset links work for 1 hour, and stop working once used (or after any sign-in).
 PASSWORD_RESET_TIMEOUT = 60 * 60

@@ -21,3 +21,12 @@ TENANT_URL_TEMPLATE = "http://{slug}.localhost:5174"
 PLATFORM_URL = "http://localhost:5174"
 # Cloudflare's documented test secret: every check passes. Never use in production.
 TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA"
+
+# A fixed development-only key derived from the dev SECRET_KEY. Production sets its own.
+if not FIELD_ENCRYPTION_KEY:  # noqa: F405
+    import base64
+    import hashlib
+
+    FIELD_ENCRYPTION_KEY = base64.urlsafe_b64encode(
+        hashlib.sha256(("dev-field-key:" + SECRET_KEY).encode()).digest()  # noqa: F405
+    ).decode()

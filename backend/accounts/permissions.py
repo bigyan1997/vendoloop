@@ -6,6 +6,7 @@ so a Northside membership never grants anything on Bakehouse's site.
 
 from rest_framework.permissions import BasePermission
 
+from . import two_factor
 from .models import Role
 from .selectors import current_membership
 
@@ -17,22 +18,35 @@ class IsTenantMember(BasePermission):
         return current_membership(request) is not None
 
 
-class IsTenantAdmin(BasePermission):
-    """Wholesaler owners and staff."""
+class _AdminWithTwoFactor(BasePermission):
+    """Admins must have two-factor sign-in turned on before they can use admin features."""
+
+    def _check(self, request, allowed: bool) -> bool:
+        if not allowed:
+            return False
+        if not two_factor.is_enabled(request.user):
+            self.message = "Turn on two-factor sign-in to use the wholesaler admin."
+            self.code = "two_factor_setup_required"
+            return False
+        return True
+
+
+class IsTenantAdmin(_AdminWithTwoFactor):
+    """Wholesaler owners and staff (with two-factor sign-in on)."""
 
     message = "Only the wholesaler's team can do this."
 
     def has_permission(self, request, view):
         membership = current_membership(request)
-        return membership is not None and membership.is_admin
+        return self._check(request, membership is not None and membership.is_admin)
 
 
-class IsTenantOwner(BasePermission):
+class IsTenantOwner(_AdminWithTwoFactor):
     message = "Only the account owner can do this."
 
     def has_permission(self, request, view):
         membership = current_membership(request)
-        return membership is not None and membership.role == Role.TENANT_OWNER
+        return self._check(request, membership is not None and membership.role == Role.TENANT_OWNER)
 
 
 class IsApprovedCustomer(BasePermission):

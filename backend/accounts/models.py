@@ -229,6 +229,34 @@ class Invitation(TenantModel):
         )
 
 
+class TwoFactorDevice(models.Model):
+    """A person's authenticator app. The shared secret is stored encrypted."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="two_factor_device"
+    )
+    secret_encrypted = models.TextField()
+    confirmed_at = models.DateTimeField(null=True, blank=True)  # set once a code is entered
+    last_step = models.BigIntegerField(default=0)  # stops the same code being used twice
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"Authenticator for {self.user}"
+
+
+class BackupCode(models.Model):
+    """One-time codes for when the phone is lost. Only a SHA-256 hash is stored."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="backup_codes"
+    )
+    code_hash = models.CharField(max_length=64)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"Backup code for {self.user}"
+
+
 class LoginSession(models.Model):
     """One signed-in device/browser. Refresh tokens carry its id ("sid").
 

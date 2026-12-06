@@ -62,6 +62,13 @@ New rule errors (e.g. `CutoffPassed`) subclass `DomainError` in the app that own
 | `validate_postcode` | 4 digits |
 | `validate_au_phone` | 8 to 12 digits once spaces, brackets, dashes and a leading `+` are removed |
 
+## Encrypting stored secrets: `common/crypto.py`
+
+`encrypt(text)` / `decrypt(text)` using Fernet (AES + HMAC) with `FIELD_ENCRYPTION_KEY`.
+Used for two-factor secrets now, and Xero/OptimoRoute keys later. `FIELD_ENCRYPTION_KEY` can
+hold several comma-separated keys (newest first) so keys can be rotated. Development uses a
+fixed dev-only key; production refuses to start without a real one.
+
 ## API endpoints
 
 | Method | URL | Who | Response |
