@@ -34,7 +34,8 @@ def _siteverify(secret: str, token: str, ip: str | None) -> dict:
     request = urllib.request.Request(
         SITEVERIFY_URL, data=urllib.parse.urlencode(data).encode(), method="POST"
     )
-    with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310 (fixed https URL)
+    # Safe: fixed https URL.
+    with urllib.request.urlopen(request, timeout=5) as response:  # nosec B310
         return json.load(response)
 
 

@@ -1,0 +1,101 @@
+# Security
+
+What protects Vendoloop, layer by layer, and what still has to be done by hand. Sign-in
+security (passwords, two-factor, sessions, bot checks, rate limits, audit log) is covered in
+[modules/accounts.md](modules/accounts.md); this page covers the rest.
+
+Nothing is unbreakable. The aim is layers: make attacks hard, limit the damage if one gets
+through, and notice it quickly.
+
+## Security headers
+
+Headers are instructions we send with every response, telling the browser what it may and
+may not do with our pages.
+
+**API and Django admin.** Django sends these (set in `config/settings/base.py`, plus
+`common/security_headers.py` for the ones Django doesn't have built in):
+
+| Header | Value | What it stops |
+|---|---|---|
+| `Content-Security-Policy` | API: `default-src 'none'` · admin pages: `'self'` only | Injected scripts loading or running anything (XSS) |
+| `X-Frame-Options` + CSP `frame-ancestors 'none'` | `DENY` | Another site framing our pages to trick clicks (clickjacking) |
+| `X-Content-Type-Options` | `nosniff` | Browser treating an upload or JSON as a script |
+| `Referrer-Policy` | `same-origin` | Leaking our URLs (which can hold tokens) to other sites |
+| `Cross-Origin-Opener-Policy` / `-Resource-Policy` | `same-origin` | Other sites poking at our windows or embedding our responses |
+| `Permissions-Policy` | camera, microphone, location, payment... all off | A hijacked page using device features |
+| `Cache-Control` (API only) | `no-store` | Prices, orders and sessions being kept in browser or proxy caches |
+| `Strict-Transport-Security` (production) | 1 year, subdomains, `preload` | Anyone downgrading a connection to plain http |
+
+**The React app** is served by Vercel, so its headers are in `frontend/vercel.json`. Its CSP
+allows only our own files plus exactly what we use:
+
+- `https://challenges.cloudflare.com`: the Turnstile bot check (script and frame)
+- `https://fonts.googleapis.com` / `https://fonts.gstatic.com`: Plus Jakarta Sans
+- `https://res.cloudinary.com`: product photos and logos
+
+**Adding a new outside service** (Stripe.js, a map, analytics...) means adding its address to
+that CSP, or the browser will block it. That's on purpose: nothing new gets loaded without
+someone deciding it should. The dev server (`npm run dev`) doesn't send these headers, so
+test with a Vercel preview deploy before going live.
+
+Styles allow `'unsafe-inline'` because React sets `style="..."` attributes. Scripts never do.
+
+### HSTS preload (manual, later)
+
+Production sends `preload` in the HSTS header. That alone does nothing. Submitting the domain
+at hstspreload.org makes every browser refuse plain http for `vendoloop.com.au` *and every
+subdomain*, and it takes months to undo. Only submit once the domain is live and every
+subdomain (including any email or marketing tools on it) works over https.
+
+## Automatic checks on every push (GitHub Actions)
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+
+| Check | Tool | Catches |
+|---|---|---|
+| Lint and format | ruff, black, oxlint | Sloppy code that hides bugs |
+| Missing migrations | `makemigrations --check` | A model change without its migration |
+| Tests | pytest (real Postgres 16) | Broken business and security rules, tenant isolation |
+| Production settings | `manage.py check --deploy` | Debug on, insecure cookies, missing HTTPS settings |
+| Python security lint | bandit | Risky code patterns (shell calls, unsafe URL opens, hardcoded secrets) |
+| Python packages | pip-audit | Installed packages with published vulnerabilities |
+| npm packages | `npm audit` | Same for the frontend |
+| Frontend build | `vite build` | A frontend that won't build |
+
+Hardening in the workflow itself: read-only permissions; actions pinned to an exact commit
+(a tag can be moved, a commit can't); `npm ci --ignore-scripts` so packages can't run code on
+install; the CI secrets are throwaway values, real ones live only in Railway and Vercel.
+
+**When bandit flags a false alarm**, mark that one line with `# nosec <rule>` and put a
+`# Safe: <reason>` comment on the line above. Never switch a rule off for the whole project.
+
+Run the same checks locally:
+
+```bash
+cd backend && source .venv/bin/activate
+bandit -q -c pyproject.toml -r .
+pip-audit
+```
+
+## Dependabot
+
+`.github/dependabot.yml` checks pip and npm packages weekly (Monday, Sydney time) and the
+GitHub Actions versions monthly, and opens a pull request for each update. CI runs on it;
+merge only when it's green.
+
+## To switch on in GitHub (one-off, by hand)
+
+These are repository settings, not files, so they can't be committed. In the repo:
+**Settings → Advanced Security** (called "Code security" on some accounts):
+
+- [ ] **Dependabot alerts** and **Dependabot security updates**: on
+- [ ] **Secret scanning** and **Push protection**: on (blocks a push that contains a key or token)
+- [ ] **Settings → Branches → add a rule for `main`**: require the `CI` checks to pass before merging
+
+## Still to do before launch
+
+- Postgres row-level security as a second lock on tenant isolation
+- A full security review of every module
+- Encrypted, automatic database backups, with a restore that has actually been tested
+- Trusted proxy settings for Railway/Vercel (real client IP for rate limits, `X-Forwarded-Host`)
+- Turnstile production keys, Google sign-in credentials

@@ -39,7 +39,8 @@ from google.oauth2 import id_token as google_id_token
 from common.errors import DomainError
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
-TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105 (a URL, not a password)
+# Safe: a URL.
+TOKEN_URL = "https://oauth2.googleapis.com/token"  # nosec B105
 STATE_TTL = 10 * 60
 HANDOFF_TTL = 60
 
@@ -132,7 +133,8 @@ def exchange_code(code: str, verifier: str) -> str:
     ).encode()
     request = urllib.request.Request(TOKEN_URL, data=body, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310 (fixed URL)
+        # Safe: fixed https URL.
+        with urllib.request.urlopen(request, timeout=10) as response:  # nosec B310
             payload = json.load(response)
     except (OSError, ValueError) as error:
         raise GoogleSignInFailed() from error
@@ -164,9 +166,13 @@ class UrllibTransport(GoogleRequest):
     so we don't need the extra `requests` library."""
 
     def __call__(self, url, method="GET", body=None, headers=None, timeout=10, **kwargs):
+        # google-auth only ever asks for Google's https URLs; refuse anything else (file:, http:).
+        if not url.startswith("https://"):
+            raise ValueError("Only https URLs are allowed.")
         request = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            # Safe: https checked above.
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
                 return _UrllibResponse(response.status, dict(response.headers), response.read())
         except urllib.error.HTTPError as error:
             return _UrllibResponse(error.code, dict(error.headers), error.read())

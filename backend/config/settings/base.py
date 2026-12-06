@@ -44,11 +44,21 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # CSP, Permissions-Policy, CORP and no-store on the API (see common/security_headers.py).
+    "common.security_headers.SecurityHeadersMiddleware",
     # Sets request.tenant from the host (acme.vendoloop.com.au -> Acme).
     "tenants.middleware.TenantMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
+
+# Security headers (SecurityMiddleware + XFrameOptionsMiddleware). Written out even where they
+# match Django's defaults, so they're visible and a Django upgrade can't quietly change them.
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+SESSION_COOKIE_HTTPONLY = True
 
 TEMPLATES = [
     {
@@ -127,7 +137,8 @@ THROTTLE_RATES = {
     "invite_ip": "30/h",
     "reset_ip": "10/h",
     "reset_email": "3/h",
-    "password_change_user": "10/h",
+    # Safe: a rate limit, not a password.
+    "password_change_user": "10/h",  # nosec B105
     "two_factor_ip": "10/m",
     "two_factor_user": "20/h",
 }

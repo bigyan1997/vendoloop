@@ -89,6 +89,8 @@ cd backend && source .venv/bin/activate
 pytest                # tests
 ruff check .          # lint
 black .               # format
+bandit -q -c pyproject.toml -r .   # security lint
+pip-audit             # known vulnerabilities in installed packages
 ```
 
 ```bash
@@ -96,6 +98,9 @@ cd frontend
 npm run lint
 npm run build
 ```
+
+GitHub runs all of these, plus Django's production `check --deploy` and `npm audit`, on every
+push (see [docs/security.md](docs/security.md)).
 
 More detail on how things work is in [docs/](docs/README.md).
 

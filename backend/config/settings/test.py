@@ -7,4 +7,5 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 # Tests never call outside services. Bot-check and breach-check calls are replaced in
 # conftest.py, and have their own tests.
-TURNSTILE_SECRET_KEY = "test-secret"
+# Safe: tests only.
+TURNSTILE_SECRET_KEY = "test-secret"  # nosec B105

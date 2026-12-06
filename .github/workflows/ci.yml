@@ -1,0 +1,94 @@
+# Runs on every push and pull request. Any failing step fails the run.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The workflow only needs to read the code.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vendoloop
+          POSTGRES_PASSWORD: vendoloop
+          POSTGRES_DB: vendoloop
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vendoloop"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Throwaway values for CI only; real secrets live in Railway, never in the repo.
+      DJANGO_SECRET_KEY: ci-only-not-a-real-secret-0123456789abcdefghijklmnopqrstuvwxyz
+      DATABASE_URL: postgres://vendoloop:vendoloop@localhost:5432/vendoloop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -r requirements-dev.txt
+      - name: Lint (ruff + black)
+        run: |
+          .venv/bin/ruff check .
+          .venv/bin/black --check .
+      - name: Every model change has a migration
+        run: .venv/bin/python manage.py makemigrations --check --dry-run --settings=config.settings.test
+      - name: Tests
+        run: .venv/bin/pytest -q
+      - name: Production settings pass Django's deploy check
+        env:
+          DJANGO_ALLOWED_HOSTS: .vendoloop.com.au
+          JWT_SIGNING_KEY: ci-only-jwt-key-0123456789abcdefghijklmnopqrstuvwxyz0123
+          FIELD_ENCRYPTION_KEY: Y2ktb25seS1maWVsZC1rZXktMDEyMzQ1Njc4OWFiY2Q=
+        run: .venv/bin/python manage.py check --deploy --fail-level WARNING --settings=config.settings.prod
+      - name: Security lint (bandit)
+        run: .venv/bin/bandit -q -c pyproject.toml -r .
+      - name: Known vulnerabilities in Python packages (pip-audit)
+        run: .venv/bin/pip-audit  # checks every package installed in .venv
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install (exactly what's in package-lock.json, no install scripts)
+        run: npm ci --ignore-scripts
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Known vulnerabilities in npm packages
+        run: npm audit --audit-level=moderate

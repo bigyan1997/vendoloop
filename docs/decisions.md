@@ -4,6 +4,16 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**Security checks run on every push, and headers lock down the browser.** Added `bandit` and
+`pip-audit` as development-only tools (they're never installed in production) and a GitHub
+Actions workflow that runs them alongside tests, lint, `npm audit` and Django's deploy check.
+*Why:* checks that run by themselves catch what a solo developer forgets, and known-vulnerable
+packages are one of the most common ways in. See [security.md](security.md).
+
+**The app's CSP only allows the outside services we use** (Turnstile, Google Fonts,
+Cloudinary). *Why:* an injected script can't load anything from an attacker's server. The cost
+is that each new outside service has to be added on purpose.
+
 **Two-factor required for wholesaler admins and platform staff, optional for cafés.**
 Built with the standard library (TOTP) plus the `cryptography` library that `google-auth`
 already brings in, to encrypt the secrets. *Why:* an admin account can see every café's

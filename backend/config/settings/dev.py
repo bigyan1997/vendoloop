@@ -20,7 +20,8 @@ DEVICE_COOKIE = {**DEVICE_COOKIE, "secure": False}  # noqa: F405
 TENANT_URL_TEMPLATE = "http://{slug}.localhost:5174"
 PLATFORM_URL = "http://localhost:5174"
 # Cloudflare's documented test secret: every check passes. Never use in production.
-TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA"
+# Safe: public test key.
+TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA"  # nosec B105
 
 # A fixed development-only key derived from the dev SECRET_KEY. Production sets its own.
 if not FIELD_ENCRYPTION_KEY:  # noqa: F405

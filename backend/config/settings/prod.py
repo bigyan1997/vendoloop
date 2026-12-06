@@ -11,7 +11,13 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_CONTENT_TYPE_NOSNIFF = True
+# Lets the domain be submitted to the browsers' HSTS preload list (hstspreload.org). Sending the
+# header does nothing by itself; submitting is a manual step, and hard to undo, so do it only
+# once every subdomain serves HTTPS. See docs/security.md.
+SECURE_HSTS_PRELOAD = True
+SESSION_COOKIE_SAMESITE = "Strict"
+CSRF_COOKIE_SAMESITE = "Strict"
+CSRF_COOKIE_HTTPONLY = True
 
 # Stored secrets can't be encrypted without this; refuse to start rather than run unprotected.
 if not FIELD_ENCRYPTION_KEY:  # noqa: F405

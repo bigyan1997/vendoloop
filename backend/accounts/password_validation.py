@@ -24,7 +24,8 @@ def _fetch_range(prefix: str) -> str:
         RANGE_URL.format(prefix=prefix),
         headers={"Add-Padding": "true", "User-Agent": "password-breach-check"},
     )
-    with urllib.request.urlopen(request, timeout=3) as response:  # noqa: S310 (fixed https URL)
+    # Safe: fixed https URL.
+    with urllib.request.urlopen(request, timeout=3) as response:  # nosec B310
         return response.read().decode()
 
 
