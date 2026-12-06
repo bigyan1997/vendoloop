@@ -1,0 +1,91 @@
+# Vendoloop
+
+Wholesale ordering, on a loop. Multi-tenant B2B ordering for Australian food wholesalers.
+Product, architecture and design notes are kept privately by the team.
+
+| Part | Stack | Local port |
+|---|---|---|
+| `backend/` | Python 3.12, Django 5.2, Django REST Framework | 8001 |
+| `frontend/` | React + Vite (JavaScript), Tailwind CSS v4 | 5174 |
+| Database | PostgreSQL 16 in Docker | 5433 |
+
+The ports avoid the defaults (8000 / 5173 / 5432) so Vendoloop can run next to other projects.
+
+---
+
+## First-time setup
+
+### 1. Database (Docker)
+
+```bash
+docker run -d --name vendoloop-db --restart unless-stopped \
+  -e POSTGRES_USER=vendoloop -e POSTGRES_PASSWORD=vendoloop -e POSTGRES_DB=vendoloop \
+  -p 5433:5432 -v vendoloop-pgdata:/var/lib/postgresql/data postgres:16
+```
+
+After that it starts by itself. If it's stopped: `docker start vendoloop-db`.
+
+### 2. Backend (inside the virtual environment)
+
+All Python packages live in `backend/.venv`, never system-wide.
+
+```bash
+cd backend
+virtualenv -p python3.12 .venv       # once (python3.12 -m venv needs the python3.12-venv apt package)
+source .venv/bin/activate            # every new terminal; your prompt shows (.venv)
+pip install -r requirements-dev.txt
+cp .env.example .env                 # then put a real DJANGO_SECRET_KEY in .env
+python manage.py migrate
+```
+
+### 3. Frontend
+
+npm packages live in `frontend/node_modules` (the JavaScript version of a virtual environment).
+
+```bash
+cd frontend
+npm install
+```
+
+---
+
+## Every day
+
+Two terminals:
+
+```bash
+# Terminal 1: API
+cd backend && source .venv/bin/activate
+python manage.py runserver 8001
+```
+
+```bash
+# Terminal 2: frontend
+cd frontend
+npm run dev
+```
+
+Open http://localhost:5174. The page shows "API status: ok" when everything is connected.
+Vite forwards `/api/*` to Django on 8001, the same way Vercel will forward it to Railway in production.
+
+## Checks (run inside the venv)
+
+```bash
+cd backend
+pytest                # tests
+ruff check .          # lint
+black .               # format
+```
+
+```bash
+cd frontend
+npm run lint
+npm run build
+```
+
+## Useful URLs
+
+- http://localhost:5174 — React app
+- http://localhost:8001/api/v1/health — API health check
+- http://localhost:8001/django-admin/ — Django's built-in admin (platform staff only;
+  create a login with `python manage.py createsuperuser`)

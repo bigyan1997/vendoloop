@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+/* Vendoloop design tokens ("bold trade": charcoal + orange). See the design system notes.
+   Use them as classes: bg-ink, text-primary, bg-canvas, border-line, etc. */
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink: #1c222b;
+  --color-ink-2: #2c3440;
+  --color-ink-footer: #151a21;
+
+  /* A wholesaler's --brand colour overrides primary in their portal (set at runtime). */
+  --color-primary: var(--brand, #c2410c);
+  --color-primary-hover: #9a3412;
+  --color-flame: #f97316; /* on dark backgrounds only */
+  --color-sun: #fbbf24;
+  --color-tint: #ffedd5;
+
+  --color-canvas: #f6f5f2;
+  --color-line: #e9e5dc;
+  --color-body: #3f4652;
+  --color-muted: #5f6672;
+  --color-on-dark: #c9ced6;
+
+  --color-success: #1e6b44;
+  --color-success-bg: #e5f3ea;
+  --color-warning: #7a3a0a;
+  --color-warning-bg: #fff1e0;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fdecec;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-body antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-extrabold tracking-[-0.03em] text-ink;
+  }
+}
