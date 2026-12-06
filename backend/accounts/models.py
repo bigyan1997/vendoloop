@@ -1,0 +1,204 @@
+"""People and café businesses.
+
+- User:       one per person across all of Vendoloop (logs in with email).
+- Membership: links a User to one wholesaler with a role.
+- Customer:   a café business that buys from one wholesaler. Needs approval to order.
+- AuditEvent: who did what, when, from where (approvals, rejections, ...).
+"""
+
+from django.conf import settings
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin
+from django.db import models
+from django.db.models.functions import Lower
+from django.utils import timezone
+
+from common.models import TenantModel
+from common.validators import validate_abn, validate_au_phone, validate_postcode
+
+
+class UserManager(BaseUserManager):
+    use_in_migrations = True
+
+    def _create_user(self, email, password, **extra_fields):
+        if not email:
+            raise ValueError("An email address is required.")
+        user = self.model(email=normalise_email(email), **extra_fields)
+        user.set_password(password)  # None gives an unusable password (e.g. Google-only)
+        user.save(using=self._db)
+        return user
+
+    def create_user(self, email, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        return self._create_user(email, password, **extra_fields)
+
+    def create_superuser(self, email, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        extra_fields.setdefault("email_verified_at", timezone.now())
+        return self._create_user(email, password, **extra_fields)
+
+    def get_by_natural_key(self, email):
+        return self.get(email=normalise_email(email))
+
+
+def normalise_email(email: str) -> str:
+    """Emails are stored lowercase so Sam@Cafe.com and sam@cafe.com are the same login."""
+    return email.strip().lower()
+
+
+class User(AbstractBaseUser, PermissionsMixin):
+    email = models.EmailField(unique=True)
+    full_name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=20, blank=True, validators=[validate_au_phone])
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    # Platform staff only (Vendoloop's Django admin). Wholesaler roles live on Membership.
+    is_staff = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    date_joined = models.DateTimeField(default=timezone.now)
+    # Every login token carries this number. Increasing it signs the user out everywhere
+    # (password change, password reset, account taken over from an unverified signup).
+    token_version = models.PositiveIntegerField(default=0)
+
+    objects = UserManager()
+
+    USERNAME_FIELD = "email"
+    EMAIL_FIELD = "email"
+    REQUIRED_FIELDS = ["full_name"]
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return self.email
+
+    def save(self, *args, **kwargs):
+        self.email = normalise_email(self.email)
+        super().save(*args, **kwargs)
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
+
+
+class AustralianState(models.TextChoices):
+    NSW = "NSW", "New South Wales"
+    VIC = "VIC", "Victoria"
+    QLD = "QLD", "Queensland"
+    WA = "WA", "Western Australia"
+    SA = "SA", "South Australia"
+    TAS = "TAS", "Tasmania"
+    ACT = "ACT", "Australian Capital Territory"
+    NT = "NT", "Northern Territory"
+
+
+class Customer(TenantModel):
+    """A café or restaurant that buys from one wholesaler."""
+
+    class Status(models.TextChoices):
+        # Applied with email + password, hasn't clicked the confirmation link yet.
+        # The wholesaler doesn't see these.
+        UNVERIFIED = "unverified", "Email not confirmed"
+        PENDING = "pending", "Waiting for approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Not approved"
+
+    business_name = models.CharField(max_length=150)
+    abn = models.CharField("ABN", max_length=11, validators=[validate_abn])
+    phone = models.CharField(max_length=20, validators=[validate_au_phone])
+    street = models.CharField(max_length=200)
+    suburb = models.CharField(max_length=100)
+    state = models.CharField(max_length=3, choices=AustralianState.choices)
+    postcode = models.CharField(max_length=4, validators=[validate_postcode])
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    # TODO(phase1): price list (pricing), payment terms and minimum order (orders).
+
+    class Meta:
+        ordering = ["business_name"]
+        indexes = [models.Index(fields=["tenant", "status"])]
+
+    def __str__(self) -> str:
+        return self.business_name
+
+    @property
+    def can_order(self) -> bool:
+        return self.status == self.Status.APPROVED
+
+
+class Role(models.TextChoices):
+    TENANT_OWNER = "tenant_owner", "Owner"
+    TENANT_STAFF = "tenant_staff", "Staff"
+    CUSTOMER_USER = "customer_user", "Café user"
+    # TODO(later): SALES_REP, DRIVER
+
+
+ADMIN_ROLES = (Role.TENANT_OWNER, Role.TENANT_STAFF)
+
+
+class Membership(TenantModel):
+    """A person's access to one wholesaler. Café users are also linked to their Customer."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships"
+    )
+    role = models.CharField(max_length=20, choices=Role.choices)
+    customer = models.ForeignKey(
+        Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="memberships"
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "user"], name="one_membership_per_tenant"),
+            # Café users must have a Customer; wholesaler staff must not.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(role=Role.CUSTOMER_USER, customer__isnull=False)
+                    | (~models.Q(role=Role.CUSTOMER_USER) & models.Q(customer__isnull=True))
+                ),
+                name="customer_only_for_cafe_users",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user} @ {self.tenant} ({self.get_role_display()})"
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role in ADMIN_ROLES
+
+
+class AuditEvent(models.Model):
+    """Append-only record of important actions. Never edited or deleted by the app."""
+
+    tenant = models.ForeignKey(
+        "tenants.Tenant", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    action = models.CharField(max_length=50)  # e.g. "customer.approved"
+    target_type = models.CharField(max_length=50, blank=True)
+    target_id = models.CharField(max_length=50, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    data = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["tenant", "-created_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.created_at:%d/%m/%Y %H:%M} {self.action}"

@@ -4,6 +4,28 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**Café signup needs the wholesaler's approval.** A café signs up on the wholesaler's site
+(business name, ABN, contact name, phone, email, password, delivery address; nothing optional)
+or with Google. It can sign in straight away but sees only a "pending" screen: no products or
+prices until approved. The wholesaler can also add a café directly and invite it (approved
+straight away). A rejected café can't reapply by itself.
+*Why:* wholesale prices are private and each wholesaler decides who it trades with.
+
+**One login per person, a membership per wholesaler.** *Why:* cafés often buy from several
+suppliers; one email shouldn't mean several passwords. Each wholesaler still approves separately
+and can't see the other's data.
+
+**Security choices for logins.** Argon2id passwords (min 10 characters); email confirmation for
+email signups; 10-minute access tokens in memory and rotating refresh tokens in an httpOnly,
+Secure, SameSite=Strict cookie; tokens locked to one wholesaler's site; signing out everywhere
+on password change; rate limits; the same reply whether or not an email has an account;
+an audit log. Libraries: djangorestframework-simplejwt, argon2-cffi, google-auth.
+*Why:* wholesalers trust us with every café's prices and orders.
+
+**Local database reset for the custom user model.** Django can't switch user models after the
+first migration, so the local database was wiped once (no production data existed).
+
+
 **Unknown plan limit keys raise an error.** In `within_limit()`, a limit set to `null` means
 unlimited, but a key that isn't in the plan at all raises an error.
 *Why:* a typo such as `"custmers"` would otherwise quietly switch a limit off.

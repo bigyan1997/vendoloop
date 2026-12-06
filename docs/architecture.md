@@ -21,6 +21,7 @@ backend/
   config/           settings (base / dev / prod), urls.py, api_v1.py
   common/           shared helpers: money, Sydney time, domain errors
   tenants/          wholesalers, plans, host lookup middleware
+  accounts/         people (User), cafés (Customer), Membership + roles, audit log
 frontend/
   src/              React (JavaScript) + Tailwind
 docs/               these notes

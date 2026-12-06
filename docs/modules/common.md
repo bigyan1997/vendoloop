@@ -54,6 +54,14 @@ Response shape:
 Pass a message for a specific case: `raise DomainError("Cutoff for Monday has passed.")`.
 New rule errors (e.g. `CutoffPassed`) subclass `DomainError` in the app that owns the rule.
 
+## Australian validators: `common/validators.py`
+
+| Validator | Accepts |
+|---|---|
+| `validate_abn` | 11 digits passing the ATO checksum, no spaces |
+| `validate_postcode` | 4 digits |
+| `validate_au_phone` | 8 to 12 digits once spaces, brackets, dashes and a leading `+` are removed |
+
 ## API endpoints
 
 | Method | URL | Who | Response |

@@ -1,8 +1,9 @@
 import pytest
 from django.core.exceptions import ValidationError
 
+from common.validators import validate_abn
 from tenants.services import create_tenant
-from tenants.validators import validate_abn, validate_hex_color, validate_tenant_slug
+from tenants.validators import validate_hex_color, validate_tenant_slug
 
 
 def test_valid_abn_passes():

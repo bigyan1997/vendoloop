@@ -1,6 +1,8 @@
 from django.db import models
 
-from .validators import validate_abn, validate_hex_color, validate_tenant_slug
+from common.validators import validate_abn
+
+from .validators import validate_hex_color, validate_tenant_slug
 
 
 class Plan(models.Model):

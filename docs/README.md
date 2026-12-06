@@ -10,6 +10,7 @@ as the code they describe, so they should always match `main`.
 | [brand.md](brand.md) | Logo files, which one to use where, white-label rules |
 | [modules/common.md](modules/common.md) | Shared helpers: money and GST, Sydney time, domain errors |
 | [modules/tenants.md](modules/tenants.md) | Wholesalers (tenants), plans and limits, host lookup, `tenant-config` |
+| [modules/accounts.md](modules/accounts.md) | People, cafés (customers), memberships and roles, passwords, audit log |
 
 Setup and everyday commands are in the [main README](../README.md).
 
