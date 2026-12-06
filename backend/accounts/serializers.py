@@ -6,6 +6,7 @@ from .models import Membership
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(max_length=256, trim_whitespace=False)
+    turnstile_token = serializers.CharField(max_length=4096)
 
 
 def me_data(user, membership: Membership | None) -> dict:
@@ -35,3 +36,85 @@ def me_data(user, membership: Membership | None) -> dict:
             else None
         ),
     }
+
+
+# --- Signup / applications -------------------------------------------------------------------
+
+from django.contrib.auth.password_validation import validate_password  # noqa: E402
+from django.core.exceptions import ValidationError as DjangoValidationError  # noqa: E402
+
+from common.validators import validate_abn, validate_au_phone, validate_postcode  # noqa: E402
+
+from .models import AustralianState, Customer, User  # noqa: E402
+
+
+def _django_validator(func):
+    def run(value):
+        try:
+            func(value)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages) from error
+
+    return run
+
+
+class BusinessSerializer(serializers.Serializer):
+    business_name = serializers.CharField(max_length=150)
+    abn = serializers.CharField(max_length=20)
+    phone = serializers.CharField(max_length=20, validators=[_django_validator(validate_au_phone)])
+    street = serializers.CharField(max_length=200)
+    suburb = serializers.CharField(max_length=100)
+    state = serializers.ChoiceField(choices=AustralianState.choices)
+    postcode = serializers.CharField(
+        max_length=4, validators=[_django_validator(validate_postcode)]
+    )
+
+    def validate_abn(self, value):
+        value = value.replace(" ", "")  # people type "51 824 753 556"
+        _django_validator(validate_abn)(value)
+        return value
+
+
+class SignupSerializer(BusinessSerializer):
+    contact_name = serializers.CharField(max_length=150)
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(max_length=256, trim_whitespace=False)
+
+    def validate(self, attrs):
+        candidate = User(email=attrs["email"].lower(), full_name=attrs["contact_name"])
+        try:
+            validate_password(attrs["password"], user=candidate)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"password": error.messages}) from error
+        return attrs
+
+
+class EmailOnlySerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+
+class TokenSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=1000)
+
+
+class CustomerAdminSerializer(serializers.ModelSerializer):
+    """What the wholesaler sees in the approval queue."""
+
+    contacts = serializers.SerializerMethodField()
+    decided_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Customer
+        fields = [
+            "id", "business_name", "abn", "phone", "street", "suburb", "state", "postcode",
+            "status", "created_at", "decided_at", "decided_by", "contacts",
+        ]  # fmt: skip
+
+    def get_contacts(self, customer):
+        return [
+            {"full_name": m.user.full_name, "email": m.user.email, "phone": m.user.phone}
+            for m in customer.memberships.all()
+        ]
+
+    def get_decided_by(self, customer):
+        return customer.decided_by.full_name if customer.decided_by else None

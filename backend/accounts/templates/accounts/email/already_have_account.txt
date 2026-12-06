@@ -1,0 +1,16 @@
+{% autoescape off %}You already have a Vendoloop login
+Hi,
+
+Someone tried to sign up for a trade account with {{ tenant.name }} using this email address,
+but you already have a Vendoloop login.
+
+To apply to {{ tenant.name }}, sign in here with your existing email and password
+(or Continue with Google):
+{{ link }}
+
+Forgotten your password? Use "Forgot password" on that page.
+
+If this wasn't you, you can ignore this email. Nothing has changed on your account.
+
+Vendoloop
+{% endautoescape %}

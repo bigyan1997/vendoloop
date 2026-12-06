@@ -1,0 +1,10 @@
+{% autoescape off %}Your application to {{ tenant.name }}
+Hi,
+
+{{ tenant.name }} wasn't able to approve the trade account for {{ customer.business_name }}
+at this time.
+
+If you have questions, please contact {{ tenant.name }} directly.
+
+Vendoloop, on behalf of {{ tenant.name }}
+{% endautoescape %}

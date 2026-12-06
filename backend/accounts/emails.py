@@ -34,3 +34,25 @@ def new_sign_in(user, session, site_name: str) -> None:
             "ip": session.ip_address or "unknown",
         },
     )
+
+
+def verify_email(user, tenant, link: str) -> None:
+    _send("verify_email", [user.email], {"user": user, "tenant": tenant, "link": link})
+
+
+def already_have_account(email: str, tenant, link: str) -> None:
+    _send("already_have_account", [email], {"tenant": tenant, "link": link})
+
+
+def application_received(admin_emails: list[str], customer, link: str) -> None:
+    if admin_emails:
+        _send(
+            "application_received",
+            admin_emails,
+            {"customer": customer, "tenant": customer.tenant, "link": link},
+        )
+
+
+def application_decided(user_emails: list[str], customer, link: str) -> None:
+    template = "application_approved" if customer.can_order else "application_rejected"
+    _send(template, user_emails, {"customer": customer, "tenant": customer.tenant, "link": link})

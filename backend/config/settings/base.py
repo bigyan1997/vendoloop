@@ -91,6 +91,7 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "accounts.password_validation.BreachedPasswordValidator"},
 ]
 
 # Store UTC in the database. Business logic uses Sydney time through common/time.py.
@@ -117,7 +118,16 @@ THROTTLE_RATES = {
     "login_ip": "20/m",
     "login_email": "20/h",
     "refresh_ip": "60/m",
+    "signup_ip": "10/h",
+    "signup_email": "5/h",
+    "resend_ip": "10/h",
+    "resend_email": "3/h",
+    "apply_user": "10/h",
 }
+
+# Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.
+# Production MUST set real keys; with an empty secret every check fails (fails closed).
+TURNSTILE_SECRET_KEY = env("TURNSTILE_SECRET_KEY", default="")
 
 # Shared cache in Postgres (rate-limit counters, one-time codes). Works across several
 # server processes without Redis. TODO(standing): move to Redis when it's added.

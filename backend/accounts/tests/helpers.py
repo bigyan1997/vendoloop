@@ -10,7 +10,7 @@ def host(tenant) -> str:
 def login(client, tenant, email, password, **extra):
     return client.post(
         "/api/v1/accounts/login",
-        {"email": email, "password": password},
+        {"email": email, "password": password, "turnstile_token": "ok"},
         content_type="application/json",
         HTTP_HOST=host(tenant) if tenant else "localhost",
         **APP,

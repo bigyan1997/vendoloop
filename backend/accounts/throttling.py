@@ -36,3 +36,28 @@ class LoginEmailThrottle(_SettingsRateThrottle):
 
 class RefreshIPThrottle(LoginIPThrottle):
     scope = "refresh_ip"
+
+
+class SignupIPThrottle(LoginIPThrottle):
+    scope = "signup_ip"
+
+
+class SignupEmailThrottle(LoginEmailThrottle):
+    scope = "signup_email"
+
+
+class ResendIPThrottle(LoginIPThrottle):
+    scope = "resend_ip"
+
+
+class ResendEmailThrottle(LoginEmailThrottle):
+    scope = "resend_email"
+
+
+class ApplyUserThrottle(_SettingsRateThrottle):
+    scope = "apply_user"
+
+    def get_cache_key(self, request, view):
+        if not request.user.is_authenticated:
+            return None
+        return self.cache_format % {"scope": self.scope, "ident": request.user.pk}

@@ -4,6 +4,14 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**Bot protection fails closed; breach check fails open.** If Cloudflare Turnstile can't be
+checked, the request is refused. If Have I Been Pwned is down, the password is allowed (the
+other password rules still apply). *Why:* a bot getting through is worse than a short outage
+of our forms; but an outside password service shouldn't be able to stop all signups.
+
+**Another wholesaler's records return 404, not 403.** *Why:* a 403 would confirm the record
+exists, letting someone probe IDs.
+
 **Stolen-token detection.** Refresh tokens rotate on every use. A cancelled one showing up
 again more than 30 seconds later signs the person out everywhere. *Why:* a copied refresh
 token is the main way a session gets hijacked; the 30-second grace avoids punishing two tabs

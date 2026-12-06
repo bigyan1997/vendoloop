@@ -1,0 +1,14 @@
+{% autoescape off %}Confirm your email for {{ tenant.name }}
+Hi {{ user.full_name }},
+
+Thanks for applying for a trade account with {{ tenant.name }}.
+
+Please confirm your email address by opening this link:
+{{ link }}
+
+The link works for 3 days. Once you confirm, {{ tenant.name }} will review your application.
+
+If you didn't apply, you can ignore this email.
+
+Vendoloop, on behalf of {{ tenant.name }}
+{% endautoescape %}

@@ -5,8 +5,9 @@
 Who can sign in, and what they can do at each wholesaler. It also holds the **café businesses**
 (customers) and their approval status, and an audit log of important actions.
 
-Built in steps. Done so far: **step 1 (models, Argon2, audit log)** and **step 2 (login, tokens, sessions)**.
-Coming: café signup and approval, Continue with Google, invitations, password reset, two-factor.
+Built in steps. Done so far: **step 1** (models, Argon2, audit log), **step 2** (login, tokens, sessions) and
+**step 3** (café signup, email confirmation, approval queue, bot protection).
+Coming: Continue with Google, invitations, password reset, two-factor.
 
 ## The big idea: one login, a membership per wholesaler
 
@@ -157,6 +158,67 @@ Use with the default "must be signed in". All check the membership **on the curr
 | `IsTenantOwner` | Owners only |
 | `IsApprovedCustomer` | Café users whose café is **approved**. Every ordering endpoint will use this |
 
+## Café signup and approval (step 3)
+
+### The journey
+
+1. **Signs up** on the wholesaler's site: business name, ABN, contact name, phone, email,
+   password, delivery address. Login and café are created; café status `unverified`.
+2. **Confirms their email** with the link we send (works for 3 days). Status → `pending`, and
+   the wholesaler's owners and staff get an email.
+3. **Can sign in**, but `me` shows `can_order: false`; the portal shows a "pending" screen.
+4. **The wholesaler approves or rejects** it in the queue. The café gets an email.
+5. Approved: `can_order: true`.
+
+Someone who **already has a login** (e.g. ordering from another wholesaler) signs in on the new
+wholesaler's site and sends the business details to `apply` instead. No new password, and the
+application is `pending` straight away (their email is already confirmed).
+
+### Endpoints
+
+| Method | URL | Who | Does |
+|---|---|---|---|
+| POST | `/api/v1/accounts/signup` | Public, on a wholesaler's site | Business details + `contact_name`, `email`, `password`, `turnstile_token` → 202 |
+| POST | `/api/v1/accounts/verify-email` | Public | `{token}` from the email link → confirms |
+| POST | `/api/v1/accounts/resend-verification` | Public | `{email, turnstile_token}` → 202 |
+| POST | `/api/v1/accounts/apply` | Signed in, no account here yet | Business details → 201 `pending` |
+| GET | `/api/v1/accounts/customers?status=pending` | Owners and staff | The approval queue (also `approved`, `rejected`) |
+| GET | `/api/v1/accounts/customers/{id}` | Owners and staff | One café with its contacts |
+| POST | `/api/v1/accounts/customers/{id}/approve` | Owners and staff | Approve (checks the plan's customer limit) |
+| POST | `/api/v1/accounts/customers/{id}/reject` | Owners and staff | Reject |
+
+The email link is `https://{wholesaler}/verify-email#token=...`. The token is after `#` so it
+never reaches server logs or other sites. The page posts it to `verify-email`.
+
+### Rules
+
+- **Signup always answers the same** ("Thanks! Check your email for the next step."), even if
+  the email already has a login, and does the same amount of work so the timing matches. An
+  existing owner gets an email: "you already have a Vendoloop login, sign in to apply".
+  Nothing about their account changes.
+- `resend-verification` also always answers the same; only an unconfirmed login gets an email.
+- The wholesaler **never sees** `unverified` signups.
+- **Plan limit:** approving checks `customers` against **approved** cafés only (pending
+  doesn't count). Over the limit: 403 `plan_limit_reached`, and nothing changes. The wholesaler
+  row is locked during approval so two approvals at once can't both slip under the limit.
+- Only `pending` can be approved or rejected (else 400 `not_pending`).
+- **Rejected cafés can't reapply** themselves (403 `application_rejected`).
+- Another wholesaler's café returns **404** (not 403), so IDs can't be probed.
+- Every signup, confirmation, approval and rejection is in the audit log.
+- Emails are sent only after the database change is saved, so a failed request never sends one.
+
+### Bot protection
+
+| Layer | Where | How |
+|---|---|---|
+| **Cloudflare Turnstile** | signup, login, resend | The page sends `turnstile_token`; we check it with Cloudflare. **Fails closed**: no secret configured or Cloudflare unreachable = refused |
+| **Honeypot** | signup | Hidden field `website`. If filled, we answer "Thanks!" and quietly drop it |
+| **Rate limits** | everything public | Signup 10/hour per IP and 5/hour per email; resend 10/hour per IP and 3/hour per email; apply 10/hour per person |
+| **Breached passwords** | any new password | Checked against Have I Been Pwned. Only the first 5 characters of the password's SHA-1 hash are sent; the password never leaves our server. If the service is down, the other rules still apply |
+
+**Turnstile in development** uses Cloudflare's official always-pass test keys, so any token works
+locally. Production needs real keys in `TURNSTILE_SECRET_KEY` (and the site key in the frontend).
+
 ## Password security
 
 - Hashed with **Argon2id** (the strongest option Django supports). Stored hashes start with
@@ -167,6 +229,13 @@ Use with the default "must be signed in". All check the membership **on the curr
   that the real settings still use Argon2.
 
 ## Tests
+
+`backend/accounts/tests/test_signup.py`, `test_approvals.py`, `test_bot_protection.py`: the
+full signup journey, same reply for existing emails, every bad field, breached and similar
+passwords, Turnstile (pass, fail, missing, not configured, Cloudflare down), the honeypot,
+rate limits, confirmation links (twice, tampered), resend, applying as an existing user,
+rejected cafés can't reapply, the queue hides unconfirmed signups and other wholesalers'
+cafés (404), approve/reject with emails and audit, no deciding twice, and the plan limit.
 
 `backend/accounts/tests/test_login.py` and `test_permissions.py`: cookie flags, same answer
 for wrong password and unknown email, unconfirmed and inactive users, the app header, tokens

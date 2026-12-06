@@ -1,0 +1,10 @@
+{% autoescape off %}You're approved to order from {{ tenant.name }}
+Hi,
+
+Good news: {{ tenant.name }} has approved the trade account for {{ customer.business_name }}.
+
+You can start ordering now:
+{{ link }}
+
+Vendoloop, on behalf of {{ tenant.name }}
+{% endautoescape %}

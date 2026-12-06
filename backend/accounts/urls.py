@@ -7,4 +7,12 @@ urlpatterns = [
     path("token/refresh", views.refresh_view, name="token-refresh"),
     path("logout", views.logout_view, name="logout"),
     path("me", views.me_view, name="me"),
+    path("signup", views.signup_view, name="signup"),
+    path("verify-email", views.verify_email_view, name="verify-email"),
+    path("resend-verification", views.resend_verification_view, name="resend-verification"),
+    path("apply", views.apply_view, name="apply"),
+    path("customers", views.customer_list_view, name="customer-list"),
+    path("customers/<int:pk>", views.customer_detail_view, name="customer-detail"),
+    path("customers/<int:pk>/approve", views.customer_approve_view, name="customer-approve"),
+    path("customers/<int:pk>/reject", views.customer_reject_view, name="customer-reject"),
 ]

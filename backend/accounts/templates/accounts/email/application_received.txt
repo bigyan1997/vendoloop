@@ -1,0 +1,15 @@
+{% autoescape off %}New trade account application: {{ customer.business_name }}
+Hi,
+
+{{ customer.business_name }} has applied for a trade account with {{ tenant.name }}.
+
+Business: {{ customer.business_name }}
+ABN: {{ customer.abn }}
+Phone: {{ customer.phone }}
+Delivery address: {{ customer.street }}, {{ customer.suburb }} {{ customer.state }} {{ customer.postcode }}
+
+Review it here:
+{{ link }}
+
+Vendoloop
+{% endautoescape %}
