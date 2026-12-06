@@ -1,0 +1,12 @@
+"""Every v1 API route is listed here, so nothing can sit outside /api/v1/ by accident.
+
+To add a module: path("<module>/", include("<module>.urls")).
+When we need a breaking change, copy this file to api_v2.py and mount it at /api/v2/;
+v1 keeps working for older clients.
+"""
+
+from django.urls import include, path
+
+urlpatterns = [
+    path("", include("common.urls")),  # /api/v1/health
+]
