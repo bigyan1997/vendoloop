@@ -124,6 +124,7 @@ THROTTLE_RATES = {
     "resend_email": "3/h",
     "apply_user": "10/h",
     "google_ip": "30/h",
+    "invite_ip": "30/h",
 }
 
 # Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.

@@ -1,26 +1,31 @@
 """Account endpoints. Thin: check input, call a service, return the result."""
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from tenants.models import Tenant
 from tenants.selectors import get_active_tenant_by_slug, tenant_url
 
-from . import audit, google_auth, services, sessions
+from . import audit, google_auth, invitations, services, sessions
 from .bot_protection import is_honeypot_filled, verify_turnstile
-from .models import Customer
-from .permissions import IsTenantAdmin
+from .models import Customer, Invitation
+from .permissions import IsTenantAdmin, IsTenantOwner
 from .selectors import current_membership, get_membership
 from .serializers import (
+    AcceptInvitationSerializer,
+    AddCustomerSerializer,
     BusinessSerializer,
     CustomerAdminSerializer,
     EmailOnlySerializer,
+    InvitationSerializer,
+    InviteStaffSerializer,
     LoginSerializer,
     SignupSerializer,
     TokenSerializer,
@@ -29,6 +34,7 @@ from .serializers import (
 from .throttling import (
     ApplyUserThrottle,
     GoogleIPThrottle,
+    InviteIPThrottle,
     LoginEmailThrottle,
     LoginIPThrottle,
     RefreshIPThrottle,
@@ -220,9 +226,11 @@ def _tenant_customers(request):
     )
 
 
-@api_view(["GET"])
+@api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated, IsTenantAdmin])
 def customer_list_view(request):
+    if request.method == "POST":
+        return _add_customer(request)
     customers = _tenant_customers(request)
     status_filter = request.query_params.get("status")
     if status_filter:
@@ -332,4 +340,90 @@ def google_complete_view(request):
         raise services.AccountDisabled()
     device_id, new_device = _device_id(request)
     user, session = services.finish_login(request, user, device_id=device_id, method="google")
+    return _login_response(request, user, session, new_device, device_id)
+
+
+# --- Invitations ------------------------------------------------------------------------------
+
+
+def _add_customer(request):
+    """The wholesaler adds a café directly (approved) and emails its contact an invite."""
+    serializer = AddCustomerSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    customer = invitations.add_customer_and_invite(request, **serializer.validated_data)
+    return Response(CustomerAdminSerializer(customer).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsTenantOwner])
+def invite_staff_view(request):
+    serializer = InviteStaffSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    invitation = invitations.invite_staff(request, **serializer.validated_data)
+    return Response(InvitationSerializer(invitation).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def invitation_list_view(request):
+    open_ones = invitations.open_invitations(request.tenant).select_related(
+        "customer", "invited_by"
+    )
+    return Response(InvitationSerializer(open_ones, many=True).data)
+
+
+def _tenant_invitation(request, pk) -> Invitation:
+    return get_object_or_404(Invitation.objects.for_tenant(request.tenant), pk=pk)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def invitation_resend_view(request, pk):
+    invitation = invitations.resend(request, _tenant_invitation(request, pk))
+    return Response(InvitationSerializer(invitation).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def invitation_revoke_view(request, pk):
+    invitations.revoke(request, _tenant_invitation(request, pk))
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([InviteIPThrottle])
+def invitation_lookup_view(request):
+    """For the accept page: who the invite is for, so it can show the right form.
+    POST (not GET) so the token never appears in a URL or server log."""
+    _require_app_header(request)
+    _require_tenant_site(request)
+    invitation = invitations.find_open(request.tenant, str(request.data.get("token", "")))
+    return Response(
+        {
+            "email": invitation.email,
+            "full_name": invitation.full_name,
+            "role": invitation.role,
+            "wholesaler": invitation.tenant.name,
+            "business_name": invitation.customer.business_name if invitation.customer else None,
+            "has_login": services.User.objects.filter(email=invitation.email).exists(),
+        }
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([InviteIPThrottle])
+def invitation_accept_view(request):
+    """Accept, and sign straight in."""
+    _require_app_header(request)
+    _require_tenant_site(request)
+    serializer = AcceptInvitationSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        user = invitations.accept(request, **serializer.validated_data)
+    except DjangoValidationError as error:
+        raise ValidationError({"password": error.messages}) from error
+    device_id, new_device = _device_id(request)
+    user, session = services.finish_login(request, user, device_id=device_id, method="invitation")
     return _login_response(request, user, session, new_device, device_id)

@@ -6,9 +6,9 @@ Who can sign in, and what they can do at each wholesaler. It also holds the **ca
 (customers) and their approval status, and an audit log of important actions.
 
 Built in steps. Done so far: **step 1** (models, Argon2, audit log), **step 2** (login, tokens, sessions) and
-**step 3** (café signup, email confirmation, approval queue, bot protection) and **step 4**
-(Continue with Google).
-Coming: invitations, password reset, two-factor.
+**step 3** (café signup, email confirmation, approval queue, bot protection) **step 4**
+(Continue with Google) and **step 5** (invitations).
+Coming: password reset, two-factor.
 
 ## The big idea: one login, a membership per wholesaler
 
@@ -71,6 +71,17 @@ Statuses:
 | `is_active` | Switch off access without deleting anything |
 
 `sales_rep` and `driver` roles come later.
+
+### `Invitation` (a one-time link to join a wholesaler)
+
+| Field | Meaning |
+|---|---|
+| `email`, `full_name` | Who it's for |
+| `role` | `customer_user` (with `customer`), `tenant_staff` or `tenant_owner` |
+| `token_hash` | **SHA-256 of the link's token.** The token itself is only ever in the email |
+| `expires_at` | 7 days after sending (or re-sending) |
+| `accepted_at`, `revoked_at` | Used or cancelled. Either way the link is dead |
+| `invited_by` | Who sent it |
 
 ### `LoginSession` (one signed-in device)
 
@@ -288,6 +299,48 @@ Errors come back to the wholesaler's sign-in page as `#google_error=<code>`:
 5. Copy the client ID and secret into `backend/.env` as `GOOGLE_CLIENT_ID` and
    `GOOGLE_CLIENT_SECRET`. **Never commit them or paste them anywhere else.**
 
+## Invitations (step 5)
+
+### Who can invite whom
+
+| Invite | Who sends it | Plan limit | Result |
+|---|---|---|---|
+| **Café** (`POST /customers`) | Owners and staff | `customers` (the café is approved straight away) | An approved café + an invite to its contact |
+| **Team member** (`POST /staff`) | **Owners only** | `admin_users`: active owners and staff **plus** invitations still open | Staff membership |
+| **First owner** | `create_tenant --owner-email` | n/a | Prints the link in the terminal |
+
+```bash
+python manage.py create_tenant acme "Acme Bakery" --owner-email owner@acme.com.au --owner-name "Ann Lee"
+```
+
+### Accepting
+
+The email links to `https://{wholesaler}/accept-invite#token=...`. The page first posts the token
+to `invitations/lookup` to show the right form, then to `invitations/accept`. Both are POST so
+the token never appears in a URL that gets logged.
+
+| The invited email... | To accept |
+|---|---|
+| has no login yet | Choose a password (all the usual rules). The link proves they own the email |
+| has a **confirmed** login | Be signed in as that person (e.g. with Google), **or** enter that login's password. Otherwise: 401 `needs_sign_in` |
+| has an **unconfirmed** login | Choose a new password. The old one stops working and every session is signed out, because someone may have been squatting on the email |
+
+Accepting signs them straight in (same reply as `login`). The link then stops working.
+
+### Endpoints
+
+| Method | URL | Who | Does |
+|---|---|---|---|
+| POST | `/api/v1/accounts/customers` | Owners and staff | Add a café: business details + `contact_name`, `contact_email` |
+| POST | `/api/v1/accounts/staff` | Owners | `{email, full_name}` |
+| GET | `/api/v1/accounts/invitations` | Owners and staff | Invitations still open |
+| POST | `/api/v1/accounts/invitations/{id}/resend` | Owners and staff (owners for team invites) | New link and 7 more days; the old link dies |
+| POST | `/api/v1/accounts/invitations/{id}/revoke` | Same | Cancel it |
+| POST | `/api/v1/accounts/invitations/lookup` | Public (rate-limited) | `{token}` → who it's for, and whether that email already has a login |
+| POST | `/api/v1/accounts/invitations/accept` | Public (rate-limited) | `{token, password?, full_name?}` → signed in |
+
+Another wholesaler's invitation returns 404. A link only works on its own wholesaler's site.
+
 ## Password security
 
 - Hashed with **Argon2id** (the strongest option Django supports). Stored hashes start with
@@ -298,6 +351,13 @@ Errors come back to the wholesaler's sign-in page as `#google_error=<code>`:
   that the real settings still use Argon2.
 
 ## Tests
+
+`backend/accounts/tests/test_invitations.py`: adding a café (approved, emailed, counts against
+the limit), only the token's hash stored, accepting as a new person, weak passwords, once
+only, expiry, own site only, existing logins needing a password or sign-in, taking back a
+squatted email, staff invites (owners only, seat limit including open invites, no
+duplicates), list/resend/revoke (old link dies), other wholesalers' invitations (404), and
+the owner invite from `create_tenant`.
 
 `backend/accounts/tests/test_google.py`: PKCE/state/nonce on the redirect, the verifier
 matching the challenge, state must match the cookie and works once, wrong nonce, unverified

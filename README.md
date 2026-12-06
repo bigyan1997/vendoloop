@@ -74,9 +74,11 @@ Each wholesaler is a subdomain. Create one, then open its address:
 
 ```bash
 cd backend && source .venv/bin/activate
-python manage.py create_tenant northside "Northside Provisions" --brand-color "#2F6B3A"
+python manage.py create_tenant northside "Northside Provisions" --brand-color "#2F6B3A" \
+  --owner-email you@example.com --owner-name "Your Name"
 ```
 
+The command prints a one-time link for the owner to set a password.
 http://northside.localhost:5174 is now Northside's site (Chrome and Firefox handle `*.localhost`
 automatically). http://localhost:5174 is Vendoloop's own site.
 

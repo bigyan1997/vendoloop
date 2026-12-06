@@ -108,8 +108,11 @@ are `false` as locked, with an "Upgrade" prompt, rather than hiding them.
 
 ```bash
 cd backend && source .venv/bin/activate
-python manage.py create_tenant northside "Northside Provisions" --brand-color "#2F6B3A"
+python manage.py create_tenant northside "Northside Provisions" --brand-color "#2F6B3A" \
+  --owner-email owner@northside.com.au --owner-name "Nadia Owner"
 ```
+
+With `--owner-email` it prints a one-time link (7 days) for the owner to set their password.
 
 Then open http://northside.localhost:5174. Wholesalers can also be edited at
 http://localhost:8001/django-admin/.

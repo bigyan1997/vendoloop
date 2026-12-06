@@ -1,0 +1,13 @@
+{% autoescape off %}{{ tenant.name }} has set up your trade account
+Hi{% if invite.full_name %} {{ invite.full_name }}{% endif %},
+
+{{ tenant.name }} has set up a trade account for {{ customer.business_name }} so you can
+order online.
+
+Set up your login here:
+{{ link }}
+
+The link works once and expires in 7 days. If it expires, ask {{ tenant.name }} to send a new one.
+
+Vendoloop, on behalf of {{ tenant.name }}
+{% endautoescape %}

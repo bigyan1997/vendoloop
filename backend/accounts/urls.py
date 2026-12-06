@@ -18,4 +18,10 @@ urlpatterns = [
     path("customers/<int:pk>", views.customer_detail_view, name="customer-detail"),
     path("customers/<int:pk>/approve", views.customer_approve_view, name="customer-approve"),
     path("customers/<int:pk>/reject", views.customer_reject_view, name="customer-reject"),
+    path("staff", views.invite_staff_view, name="invite-staff"),
+    path("invitations", views.invitation_list_view, name="invitation-list"),
+    path("invitations/lookup", views.invitation_lookup_view, name="invitation-lookup"),
+    path("invitations/accept", views.invitation_accept_view, name="invitation-accept"),
+    path("invitations/<int:pk>/resend", views.invitation_resend_view, name="invitation-resend"),
+    path("invitations/<int:pk>/revoke", views.invitation_revoke_view, name="invitation-revoke"),
 ]

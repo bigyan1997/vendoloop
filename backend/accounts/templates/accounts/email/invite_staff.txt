@@ -1,0 +1,14 @@
+{% autoescape off %}You're invited to join {{ tenant.name }} on Vendoloop
+Hi{% if invite.full_name %} {{ invite.full_name }}{% endif %},
+
+You've been invited to join the {{ tenant.name }} team on Vendoloop as {{ invite.get_role_display|lower }}.
+
+Accept the invitation here:
+{{ link }}
+
+The link works once and expires in 7 days.
+
+If you weren't expecting this, you can ignore this email.
+
+Vendoloop
+{% endautoescape %}

@@ -56,3 +56,12 @@ def application_received(admin_emails: list[str], customer, link: str) -> None:
 def application_decided(user_emails: list[str], customer, link: str) -> None:
     template = "application_approved" if customer.can_order else "application_rejected"
     _send(template, user_emails, {"customer": customer, "tenant": customer.tenant, "link": link})
+
+
+def invitation(invite, link: str) -> None:
+    template = "invite_customer" if invite.customer_id else "invite_staff"
+    _send(
+        template,
+        [invite.email],
+        {"invite": invite, "tenant": invite.tenant, "customer": invite.customer, "link": link},
+    )

@@ -182,6 +182,53 @@ class Membership(TenantModel):
         return self.role in ADMIN_ROLES
 
 
+class Invitation(TenantModel):
+    """A one-time link that gives someone access to a wholesaler.
+
+    - Café invite: the wholesaler adds a café directly (already approved) and invites its contact.
+    - Staff/owner invite: a new member of the wholesaler's team.
+    Only a SHA-256 hash of the link's token is stored, so a database leak can't be used to
+    accept invitations. Links expire after 7 days and work once.
+    """
+
+    email = models.EmailField()
+    role = models.CharField(max_length=20, choices=Role.choices)
+    customer = models.ForeignKey(
+        Customer, on_delete=models.CASCADE, null=True, blank=True, related_name="invitations"
+    )
+    full_name = models.CharField(max_length=150, blank=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(role=Role.CUSTOMER_USER, customer__isnull=False)
+                    | (~models.Q(role=Role.CUSTOMER_USER) & models.Q(customer__isnull=True))
+                ),
+                name="invitation_customer_only_for_cafe_users",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Invitation for {self.email} to {self.tenant}"
+
+    @property
+    def is_open(self) -> bool:
+        return (
+            self.accepted_at is None
+            and self.revoked_at is None
+            and self.expires_at > timezone.now()
+        )
+
+
 class LoginSession(models.Model):
     """One signed-in device/browser. Refresh tokens carry its id ("sid").
 

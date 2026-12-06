@@ -118,3 +118,38 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
 
     def get_decided_by(self, customer):
         return customer.decided_by.full_name if customer.decided_by else None
+
+
+# --- Invitations ------------------------------------------------------------------------------
+
+from .models import Invitation  # noqa: E402
+
+
+class AddCustomerSerializer(BusinessSerializer):
+    contact_name = serializers.CharField(max_length=150)
+    contact_email = serializers.EmailField(max_length=254)
+
+
+class InviteStaffSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+    full_name = serializers.CharField(max_length=150)
+
+
+class AcceptInvitationSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=200)
+    password = serializers.CharField(
+        max_length=256, trim_whitespace=False, required=False, allow_blank=True
+    )
+    full_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+
+
+class InvitationSerializer(serializers.ModelSerializer):
+    business_name = serializers.CharField(source="customer.business_name", default=None)
+    invited_by = serializers.CharField(source="invited_by.full_name", default=None)
+
+    class Meta:
+        model = Invitation
+        fields = [
+            "id", "email", "full_name", "role", "business_name", "invited_by",
+            "created_at", "expires_at",
+        ]  # fmt: skip

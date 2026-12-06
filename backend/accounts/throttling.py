@@ -65,3 +65,7 @@ class ApplyUserThrottle(_SettingsRateThrottle):
 
 class GoogleIPThrottle(LoginIPThrottle):
     scope = "google_ip"
+
+
+class InviteIPThrottle(LoginIPThrottle):
+    scope = "invite_ip"
