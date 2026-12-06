@@ -43,5 +43,7 @@ def _has_permission(request):
 
 def install() -> None:
     admin.site.login_form = TwoFactorAdminAuthenticationForm
+    # Django's own login page doesn't draw extra fields; this one adds the code box.
+    admin.site.login_template = "accounts/admin/login.html"
     admin.site.has_permission = _has_permission
     admin.site.site_header = "Vendoloop platform admin"

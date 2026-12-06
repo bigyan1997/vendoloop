@@ -303,6 +303,12 @@ class TestPlatformAdmin:
         assert no_code.status_code == 200  # form shown again with an error
         assert with_code.status_code == 302  # signed in
 
+    def test_login_page_shows_the_code_box(self, client):
+        """The real page must draw the field, not just accept it (this was missed once)."""
+        page = client.get("/django-admin/login/").content.decode()
+        assert 'name="otp_code"' in page
+        assert 'autocomplete="one-time-code"' in page
+
     def test_staff_without_two_factor_cannot_use_django_admin(self, client):
         UserFactory(email="ops@vendoloop.com.au", is_staff=True)
         response = client.post(
