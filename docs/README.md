@@ -7,6 +7,7 @@ as the code they describe, so they should always match `main`.
 |---|---|
 | [architecture.md](architecture.md) | The big picture: apps, API versioning, how a request finds its wholesaler |
 | [decisions.md](decisions.md) | Dated log of decisions and the reasons behind them |
+| [frontend.md](frontend.md) | The React app: which site, pages, signing in, token handling |
 | [security.md](security.md) | Security headers, CI security checks, Dependabot, what's left before launch |
 | [brand.md](brand.md) | Logo files, which one to use where, white-label rules |
 | [modules/common.md](modules/common.md) | Shared helpers: money and GST, Sydney time, domain errors |

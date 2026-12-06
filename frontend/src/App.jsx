@@ -1,38 +1,32 @@
-import { useEffect, useState } from 'react'
-import { apiGet } from './shared/api'
+import { BrowserRouter } from 'react-router'
+import HomePage from './marketing/HomePage'
+import PortalApp, { FullPageMessage } from './portal/PortalApp'
+import { AuthProvider } from './shared/auth'
+import { TenantProvider, useTenant } from './shared/tenant'
 
-// Temporary page that proves the frontend, Tailwind theme and API are wired up.
-// TODO(phase1): replace with react-router + portal/admin/marketing apps.
+// One app, two kinds of site, decided by the address:
+// - a wholesaler's site (bakehouse.vendoloop.com.au) -> their ordering portal
+// - Vendoloop's own address (vendoloop.com.au)        -> the marketing site
 export default function App() {
-  const [apiStatus, setApiStatus] = useState('checking…')
-
-  useEffect(() => {
-    apiGet('health')
-      .then((data) => setApiStatus(data.status))
-      .catch(() => setApiStatus('not reachable'))
-  }, [])
-
   return (
-    <main className="min-h-screen bg-ink px-6 py-24 text-on-dark">
-      <div className="mx-auto max-w-3xl">
-        <img
-          src="/brand/svg/vendoloop-logo-horizontal-on-dark.svg"
-          alt="Vendoloop"
-          className="mb-12 h-10 w-auto"
-        />
-        <p className="text-xs font-bold uppercase tracking-[0.15em] text-flame">
-          Wholesale ordering platform
-        </p>
-        <h1 className="mt-4 text-5xl text-white sm:text-6xl">
-          Wholesale ordering, on a <span className="text-flame">loop</span>.
-        </h1>
-        <p className="mt-6 text-lg">
-          API status:{' '}
-          <span className={apiStatus === 'ok' ? 'font-bold text-sun' : 'font-bold text-flame'}>
-            {apiStatus}
-          </span>
-        </p>
-      </div>
-    </main>
+    <TenantProvider>
+      <Site />
+    </TenantProvider>
+  )
+}
+
+function Site() {
+  const { status } = useTenant()
+  if (status === 'loading') return <FullPageMessage>Loading…</FullPageMessage>
+  if (status === 'none') return <HomePage />
+  if (status === 'error') {
+    return <FullPageMessage>We can’t reach the server right now. Please try again shortly.</FullPageMessage>
+  }
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <PortalApp />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }

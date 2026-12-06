@@ -4,6 +4,15 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**First screens before pricing, with react-router.** The café sign-in and catalogue were
+brought forward so the product can be tried in a browser. react-router (the standard React
+router, already planned) is the only new library. Data loading uses plain `fetch` for now;
+React Query comes when screens need caching and refetching.
+
+**The access token is kept in memory, never in browser storage.** *Why:* anything in
+localStorage can be read by an injected script. The cost is a quick refresh call on each page
+load, using the httpOnly refresh cookie.
+
 **Catalog rules (agreed before building).**
 - The plan's "products" limit counts **products**, not variants: "Sourdough" in 3 sizes is 1.
   Archived products don't count.

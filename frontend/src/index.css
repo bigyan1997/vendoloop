@@ -11,7 +11,8 @@
 
   /* A wholesaler's --brand colour overrides primary in their portal (set at runtime). */
   --color-primary: var(--brand, #c2410c);
-  --color-primary-hover: #9a3412;
+  /* A darker shade of whichever primary is in use (Vendoloop orange or the wholesaler's). */
+  --color-primary-hover: color-mix(in srgb, var(--color-primary) 80%, black);
   --color-flame: #f97316; /* on dark backgrounds only */
   --color-sun: #fbbf24;
   --color-tint: #ffedd5;
