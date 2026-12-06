@@ -15,6 +15,11 @@ export default function App() {
   return (
     <main className="min-h-screen bg-ink px-6 py-24 text-on-dark">
       <div className="mx-auto max-w-3xl">
+        <img
+          src="/brand/svg/vendoloop-logo-horizontal-on-dark.svg"
+          alt="Vendoloop"
+          className="mb-12 h-10 w-auto"
+        />
         <p className="text-xs font-bold uppercase tracking-[0.15em] text-flame">
           Wholesale ordering platform
         </p>
