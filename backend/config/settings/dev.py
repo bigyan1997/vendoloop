@@ -11,3 +11,11 @@ REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = [
     "rest_framework.renderers.JSONRenderer",
     "rest_framework.renderers.BrowsableAPIRenderer",
 ]
+
+# Emails are printed in the Django terminal instead of being sent.
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Local http://, so cookies can't be Secure-only here.
+REFRESH_COOKIE = {**REFRESH_COOKIE, "secure": False}  # noqa: F405
+DEVICE_COOKIE = {**DEVICE_COOKIE, "secure": False}  # noqa: F405
+TENANT_URL_TEMPLATE = "http://{slug}.localhost:5174"
+PLATFORM_URL = "http://localhost:5174"

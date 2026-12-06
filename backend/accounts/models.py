@@ -180,6 +180,38 @@ class Membership(TenantModel):
         return self.role in ADMIN_ROLES
 
 
+class LoginSession(models.Model):
+    """One signed-in device/browser. Refresh tokens carry its id ("sid").
+
+    Revoking a session stops its refresh token working, so it is signed out within
+    the access-token lifetime (10 minutes). Signing out everywhere is immediate.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="login_sessions"
+    )
+    tenant = models.ForeignKey(
+        "tenants.Tenant", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    # SHA-256 of the random device cookie, so a database leak doesn't reveal the cookie.
+    device_id_hash = models.CharField(max_length=64, db_index=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-last_used_at"]
+
+    def __str__(self) -> str:
+        return f"{self.user} on {self.user_agent[:40]}"
+
+    @property
+    def is_active(self) -> bool:
+        return self.revoked_at is None
+
+
 class AuditEvent(models.Model):
     """Append-only record of important actions. Never edited or deleted by the app."""
 

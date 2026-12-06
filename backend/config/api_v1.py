@@ -10,4 +10,5 @@ from django.urls import include, path
 urlpatterns = [
     path("", include("common.urls")),  # /api/v1/health
     path("", include("tenants.urls")),  # /api/v1/tenant-config
+    path("accounts/", include("accounts.urls")),  # /api/v1/accounts/...
 ]

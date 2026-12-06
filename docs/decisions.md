@@ -4,6 +4,14 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**Stolen-token detection.** Refresh tokens rotate on every use. A cancelled one showing up
+again more than 30 seconds later signs the person out everywhere. *Why:* a copied refresh
+token is the main way a session gets hijacked; the 30-second grace avoids punishing two tabs
+refreshing at the same moment.
+
+**Rate-limit counters in Postgres for now.** Django's database cache instead of Redis.
+*Why:* works across several server processes without adding Redis before standing orders.
+
 **Café signup needs the wholesaler's approval.** A café signs up on the wholesaler's site
 (business name, ABN, contact name, phone, email, password, delivery address; nothing optional)
 or with Google. It can sign in straight away but sees only a "pending" screen: no products or

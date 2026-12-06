@@ -1,0 +1,16 @@
+{% autoescape off %}New sign-in to your Vendoloop account
+Hi {{ user.full_name }},
+
+Someone signed in to your account at {{ site_name }}.
+
+When: {{ when }} (Sydney time)
+Device: {{ device }}
+IP address: {{ ip }}
+
+If this was you, there's nothing to do.
+
+If it wasn't you, reset your password straight away from the sign-in page. That signs out
+every device. Then tell the business you order from.
+
+Vendoloop
+{% endautoescape %}

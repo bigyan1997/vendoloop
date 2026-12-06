@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Third party
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     # Vendoloop apps
     "common",
     "tenants",
@@ -105,5 +106,64 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     # Turns DomainError (CutoffPassed, PlanLimitReached, ...) into clean 400/403 JSON.
     "EXCEPTION_HANDLER": "common.errors.api_exception_handler",
-    # TODO(phase1): SimpleJWT authentication + default IsAuthenticated permission.
+    # Bearer tokens only (no session cookies), so there's no CSRF surface on normal API calls.
+    "DEFAULT_AUTHENTICATION_CLASSES": ["accounts.authentication.TenantJWTAuthentication"],
+    # Everything needs a signed-in user unless a view says otherwise.
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
 }
+
+# Rate limits (requests per period: s, m, h, d). Read by accounts/throttling.py.
+THROTTLE_RATES = {
+    "login_ip": "20/m",
+    "login_email": "20/h",
+    "refresh_ip": "60/m",
+}
+
+# Shared cache in Postgres (rate-limit counters, one-time codes). Works across several
+# server processes without Redis. TODO(standing): move to Redis when it's added.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "vendoloop_cache",
+    }
+}
+
+# --- Login tokens -------------------------------------------------------------------------
+from datetime import timedelta  # noqa: E402
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=10),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=14),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": False,  # done in accounts/services.py
+    "ALGORITHM": "HS256",
+    # A separate key from SECRET_KEY, so each can be rotated on its own.
+    "SIGNING_KEY": env("JWT_SIGNING_KEY", default=SECRET_KEY),
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+REFRESH_COOKIE = {
+    "name": "vl_refresh",
+    # Only sent to the account endpoints, never to the rest of the API.
+    "path": "/api/v1/accounts/",
+    "secure": env.bool("COOKIE_SECURE", default=True),
+    "samesite": "Strict",
+}
+DEVICE_COOKIE = {
+    "name": "vl_device",
+    "path": "/",
+    "secure": env.bool("COOKIE_SECURE", default=True),
+    "samesite": "Lax",
+    "max_age": 60 * 60 * 24 * 400,
+}
+
+# --- Email --------------------------------------------------------------------------------
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Vendoloop <no-reply@vendoloop.com.au>")
+EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend")
+
+# --- Links in emails ----------------------------------------------------------------------
+# A wholesaler's site, e.g. https://northside.vendoloop.com.au
+TENANT_URL_TEMPLATE = env("TENANT_URL_TEMPLATE", default="https://{slug}.vendoloop.com.au")
+# Vendoloop's own site (also hosts the Continue with Google callback)
+PLATFORM_URL = env("PLATFORM_URL", default="https://vendoloop.com.au")

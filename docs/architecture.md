@@ -40,6 +40,9 @@ Older clients keep using v1.
 |---|---|
 | `GET /api/v1/health` | Checks the API and database are up |
 | `GET /api/v1/tenant-config` | Branding and plan features for the current wholesaler |
+| `/api/v1/accounts/...` | Sign in, tokens, signup, approvals (see [modules/accounts.md](modules/accounts.md)) |
+
+Every endpoint needs a signed-in user unless it says otherwise (DRF default `IsAuthenticated`).
 
 ## How a request finds its wholesaler
 

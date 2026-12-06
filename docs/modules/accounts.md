@@ -5,8 +5,8 @@
 Who can sign in, and what they can do at each wholesaler. It also holds the **café businesses**
 (customers) and their approval status, and an audit log of important actions.
 
-Built in steps. Done so far: **step 1 (models, Argon2, audit log)**.
-Coming: login tokens, café signup and approval, Continue with Google, invitations, password reset.
+Built in steps. Done so far: **step 1 (models, Argon2, audit log)** and **step 2 (login, tokens, sessions)**.
+Coming: café signup and approval, Continue with Google, invitations, password reset, two-factor.
 
 ## The big idea: one login, a membership per wholesaler
 
@@ -70,11 +70,92 @@ Statuses:
 
 `sales_rep` and `driver` roles come later.
 
+### `LoginSession` (one signed-in device)
+
+Created at every sign-in: which user, which site, a **hash** of the browser's random device
+cookie, browser (user agent), IP, and when it was last used. Refresh tokens carry its id.
+Revoking it stops that device refreshing. Used for "new sign-in" alerts now, and the
+signed-in devices list later.
+
 ### `AuditEvent` (append-only)
 
 Who did what, when and from which IP: e.g. `customer.approved`. Written with
 `accounts.audit.record("customer.approved", tenant=..., actor=..., target=..., request=...)`.
 Read-only in the Django admin, even for platform staff.
+
+## Signing in (step 2)
+
+### How the tokens work
+
+| | Access token | Refresh token |
+|---|---|---|
+| Lives | **10 minutes** | **14 days** |
+| Stored | In the page's memory only (never localStorage) | httpOnly cookie `vl_refresh`: JavaScript can't read it |
+| Sent | `Authorization: Bearer <token>` on API calls | Automatically, but **only** to `/api/v1/accounts/...` |
+| Cookie flags | n/a | `Secure` (HTTPS only, production), `SameSite=Strict` |
+
+Both tokens carry three extra facts, checked on every use:
+
+- `tenant_id`: the site they were issued on. **A Northside token is refused on Bakehouse's site**
+  ("This sign-in is for a different site").
+- `ver`: the user's `token_version`. Increasing it (`sign_out_everywhere(user)`) makes **every**
+  token stop working at once.
+- `sid`: the `LoginSession`. Signing out a device closes it.
+
+**Rotation:** each refresh swaps the refresh token for a new one and cancels the old one.
+If a cancelled token is used again more than 30 seconds later, someone may have copied it, so
+the person is **signed out everywhere** automatically. (Within 30 seconds it's treated as two
+tabs refreshing at once and simply refused.)
+
+**Cookie endpoints need `X-Requested-With: XMLHttpRequest`.** Our own app always sends it; a
+malicious page on another site can't add it to a request without the browser blocking it.
+
+### Endpoints
+
+| Method | URL | Who | Does |
+|---|---|---|---|
+| POST | `/api/v1/accounts/login` | Anyone (rate-limited) | `{email, password}` → `{access, user, membership}` + sets the refresh cookie |
+| POST | `/api/v1/accounts/token/refresh` | Anyone with the cookie | New access token + new refresh cookie |
+| POST | `/api/v1/accounts/logout` | Anyone | Cancels this device's refresh token, closes its session (204) |
+| GET | `/api/v1/accounts/me` | Signed in | Who I am, and my membership **on this site** (or `null`) |
+
+Example `me` for a café user:
+
+```json
+{
+  "user": { "id": 1, "email": "demo@littlebean.com.au", "full_name": "Demo Café User", "email_verified": true },
+  "membership": {
+    "role": "customer_user",
+    "customer": { "id": 1, "business_name": "Little Bean Café", "status": "approved", "can_order": true }
+  }
+}
+```
+
+A signed-in person with no membership on this site gets `"membership": null` (e.g. someone
+about to apply to a second wholesaler).
+
+### Rules
+
+- **Wrong password and unknown email get the same answer** (401, "Email or password is
+  incorrect.") and take the same time, so the login form can't be used to find accounts.
+- **Unconfirmed emails can't sign in** (403 `email_not_verified`), but only after a correct
+  password, so this doesn't reveal anything either.
+- **Rate limits:** 20 attempts a minute per IP, 20 an hour per email address. Over that: 429.
+  Counters live in the Postgres cache table (`vendoloop_cache`).
+- **New-sign-in alert:** signing in from a browser that person hasn't used before emails them
+  (site, Sydney time, device, IP). Not sent on their very first sign-in.
+- Every sign-in, successful or not, goes in the audit log.
+
+### Permission classes (`accounts/permissions.py`)
+
+Use with the default "must be signed in". All check the membership **on the current site**.
+
+| Class | Allows |
+|---|---|
+| `IsTenantMember` | Anyone with an active membership here |
+| `IsTenantAdmin` | Owners and staff |
+| `IsTenantOwner` | Owners only |
+| `IsApprovedCustomer` | Café users whose café is **approved**. Every ordering endpoint will use this |
 
 ## Password security
 
@@ -86,6 +167,12 @@ Read-only in the Django admin, even for platform staff.
   that the real settings still use Argon2.
 
 ## Tests
+
+`backend/accounts/tests/test_login.py` and `test_permissions.py`: cookie flags, same answer
+for wrong password and unknown email, unconfirmed and inactive users, the app header, tokens
+refused on another site (access and refresh), rotation, old tokens refused, stolen-token reuse
+signing out everywhere, logout, sign-out-everywhere stopping access tokens immediately,
+new-device alert emails, both rate limits, and every permission class.
 
 `backend/accounts/tests/test_models.py`: lowercase and case-insensitive emails, unusable
 passwords, Argon2 and the 10-character minimum, only approved cafés can order, address/ABN/phone

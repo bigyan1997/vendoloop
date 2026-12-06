@@ -1,0 +1,36 @@
+"""Emails sent by accounts. Plain text for now; templates in templates/accounts/email/.
+
+In development they're printed in the Django terminal. In production they go through
+Postmark over SMTP (no extra library).
+"""
+
+from django.conf import settings
+from django.core.mail import send_mail
+from django.template.loader import render_to_string
+
+from common.time import to_sydney
+
+
+def _send(template: str, to: list[str], context: dict) -> None:
+    subject, _, body = render_to_string(f"accounts/email/{template}.txt", context).partition("\n")
+    send_mail(subject.strip(), body.strip() + "\n", settings.DEFAULT_FROM_EMAIL, to)
+
+
+def sydney_time_text(when) -> str:
+    """e.g. 08/12/2026 2:05 pm (Sydney time)"""
+    local = to_sydney(when)
+    return local.strftime("%d/%m/%Y ") + local.strftime("%I:%M %p").lstrip("0").lower()
+
+
+def new_sign_in(user, session, site_name: str) -> None:
+    _send(
+        "new_sign_in",
+        [user.email],
+        {
+            "user": user,
+            "site_name": site_name,
+            "when": sydney_time_text(session.created_at),
+            "device": session.user_agent or "an unknown device",
+            "ip": session.ip_address or "unknown",
+        },
+    )
