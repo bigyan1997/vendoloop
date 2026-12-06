@@ -71,18 +71,18 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# Store UTC in the database. Business logic converts to Australia/Sydney
-# (see the money/time helpers in common/, coming next).
+# Store UTC in the database. Business logic uses Sydney time through common/time.py.
 LANGUAGE_CODE = "en-au"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
-BUSINESS_TIME_ZONE = "Australia/Sydney"
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    # Turns DomainError (CutoffPassed, PlanLimitReached, ...) into clean 400/403 JSON.
+    "EXCEPTION_HANDLER": "common.errors.api_exception_handler",
     # TODO(phase1): SimpleJWT authentication + default IsAuthenticated permission.
 }
