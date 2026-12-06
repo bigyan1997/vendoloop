@@ -11,6 +11,13 @@ urlpatterns = [
     path("verify-email", views.verify_email_view, name="verify-email"),
     path("resend-verification", views.resend_verification_view, name="resend-verification"),
     path("apply", views.apply_view, name="apply"),
+    path("password-reset", views.password_reset_view, name="password-reset"),
+    path(
+        "password-reset/confirm",
+        views.password_reset_confirm_view,
+        name="password-reset-confirm",
+    ),
+    path("password-change", views.password_change_view, name="password-change"),
     path("google/start", views.google_start_view, name="google-start"),
     path("google/callback", views.google_callback_view, name="google-callback"),
     path("google/complete", views.google_complete_view, name="google-complete"),

@@ -7,8 +7,9 @@ Who can sign in, and what they can do at each wholesaler. It also holds the **ca
 
 Built in steps. Done so far: **step 1** (models, Argon2, audit log), **step 2** (login, tokens, sessions) and
 **step 3** (café signup, email confirmation, approval queue, bot protection) **step 4**
-(Continue with Google) and **step 5** (invitations).
-Coming: password reset, two-factor.
+(Continue with Google) **step 5** (invitations) and
+**step 6** (password reset and change).
+Coming: two-factor sign-in and the signed-in devices list.
 
 ## The big idea: one login, a membership per wholesaler
 
@@ -341,6 +342,33 @@ Accepting signs them straight in (same reply as `login`). The link then stops wo
 
 Another wholesaler's invitation returns 404. A link only works on its own wholesaler's site.
 
+## Forgotten and changed passwords (step 6)
+
+| Method | URL | Who | Does |
+|---|---|---|---|
+| POST | `/api/v1/accounts/password-reset` | Public (Turnstile, rate-limited) | `{email, turnstile_token}` → always 202 with the same message |
+| POST | `/api/v1/accounts/password-reset/confirm` | Public | `{uid, token, new_password}` → new password set |
+| POST | `/api/v1/accounts/password-change` | Signed in | `{current_password, new_password}` → new tokens for this device |
+
+The reset email links to `https://{site}/reset-password#uid=...&token=...` (after `#`, so it's
+never logged).
+
+Rules:
+- **Reset links last 1 hour and work once.** They use Django's built-in tokens, which are tied
+  to the current password and last sign-in, so they die as soon as either changes. Nothing
+  about them is stored.
+- Asking for a reset **always gets the same reply**; only a real, active login gets an email.
+  Rate limits: 10 an hour per IP, 3 an hour per email.
+- **Any password change or reset signs the person out everywhere** and emails them
+  "Your Vendoloop password was changed" (Sydney time, IP).
+- Changing a password keeps **this** device signed in (it gets fresh tokens) and signs out the
+  rest. Resetting signs out everything; they then sign in with the new password.
+- A reset also **confirms the email** (the link proves they own it), which releases any
+  application that was waiting on confirmation.
+- Someone who only uses Google can set a first password through "Forgot password".
+  `password-change` tells them to (400 `no_password_yet`).
+- Failed "current password" attempts are audited (`password.change_failed`).
+
 ## Password security
 
 - Hashed with **Argon2id** (the strongest option Django supports). Stored hashes start with
@@ -351,6 +379,12 @@ Another wholesaler's invitation returns 404. A link only works on its own wholes
   that the real settings still use Argon2.
 
 ## Tests
+
+`backend/accounts/tests/test_passwords.py`: same reply for known and unknown emails, the bot
+check, reset signing out everywhere with an alert email, once-only and tampered links, weak
+passwords, reset confirming an email, Google-only users setting a first password, change
+keeping this device and signing out the rest, the wrong current password (audited), and
+sign-in required.
 
 `backend/accounts/tests/test_invitations.py`: adding a café (approved, emailed, counts against
 the limit), only the token's hash stored, accepting as a new person, weak passwords, once

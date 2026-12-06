@@ -125,6 +125,9 @@ THROTTLE_RATES = {
     "apply_user": "10/h",
     "google_ip": "30/h",
     "invite_ip": "30/h",
+    "reset_ip": "10/h",
+    "reset_email": "3/h",
+    "password_change_user": "10/h",
 }
 
 # Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.
@@ -169,6 +172,9 @@ DEVICE_COOKIE = {
     "samesite": "Lax",
     "max_age": 60 * 60 * 24 * 400,
 }
+
+# Password reset links work for 1 hour, and stop working once used (or after any sign-in).
+PASSWORD_RESET_TIMEOUT = 60 * 60
 
 # --- Continue with Google ----------------------------------------------------------------
 # From Google Cloud Console → APIs & Services → Credentials → OAuth client (Web application).

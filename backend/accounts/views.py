@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from tenants.models import Tenant
 from tenants.selectors import get_active_tenant_by_slug, tenant_url
 
-from . import audit, google_auth, invitations, services, sessions
+from . import audit, google_auth, invitations, passwords, services, sessions
 from .bot_protection import is_honeypot_filled, verify_turnstile
 from .models import Customer, Invitation
 from .permissions import IsTenantAdmin, IsTenantOwner
@@ -27,6 +27,8 @@ from .serializers import (
     InvitationSerializer,
     InviteStaffSerializer,
     LoginSerializer,
+    PasswordChangeSerializer,
+    ResetConfirmSerializer,
     SignupSerializer,
     TokenSerializer,
     me_data,
@@ -37,9 +39,12 @@ from .throttling import (
     InviteIPThrottle,
     LoginEmailThrottle,
     LoginIPThrottle,
+    PasswordChangeUserThrottle,
     RefreshIPThrottle,
     ResendEmailThrottle,
     ResendIPThrottle,
+    ResetEmailThrottle,
+    ResetIPThrottle,
     SignupEmailThrottle,
     SignupIPThrottle,
 )
@@ -426,4 +431,58 @@ def invitation_accept_view(request):
         raise ValidationError({"password": error.messages}) from error
     device_id, new_device = _device_id(request)
     user, session = services.finish_login(request, user, device_id=device_id, method="invitation")
+    return _login_response(request, user, session, new_device, device_id)
+
+
+# --- Passwords --------------------------------------------------------------------------------
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ResetIPThrottle, ResetEmailThrottle])
+def password_reset_view(request):
+    _require_app_header(request)
+    serializer = EmailOnlySerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    verify_turnstile(request.data.get("turnstile_token"), audit.client_ip(request))
+    passwords.request_reset(request, **serializer.validated_data)
+    return Response(
+        {"detail": "If that email has a login, we've sent a link to reset the password."},
+        status=status.HTTP_202_ACCEPTED,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ResetIPThrottle])
+def password_reset_confirm_view(request):
+    _require_app_header(request)
+    serializer = ResetConfirmSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        passwords.confirm_reset(request, **serializer.validated_data)
+    except DjangoValidationError as error:
+        raise ValidationError({"new_password": error.messages}) from error
+    return Response({"detail": "Password changed. Sign in with your new password."})
+
+
+@api_view(["POST"])
+@throttle_classes([PasswordChangeUserThrottle])
+def password_change_view(request):
+    """Signed in: change password. Every other device is signed out; this one stays in."""
+    _require_app_header(request)
+    serializer = PasswordChangeSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        user = passwords.change(request, **serializer.validated_data)
+    except DjangoValidationError as error:
+        raise ValidationError({"new_password": error.messages}) from error
+    device_id, new_device = _device_id(request)
+    session = sessions.start_session(
+        user,
+        request.tenant,
+        device_id=device_id,
+        user_agent=request.META.get("HTTP_USER_AGENT", ""),
+        ip=audit.client_ip(request),
+    )
     return _login_response(request, user, session, new_device, device_id)

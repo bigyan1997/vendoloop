@@ -4,6 +4,11 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**Audit entries for failures are written outside the transaction.** Twice now a "failed"
+audit entry (stolen-token sign-out in step 2, wrong current password in step 6) was rolled back
+together with the error that followed. *Rule:* record failures, and anything that must
+survive a refused request, before or outside the `transaction.atomic` block, and test it.
+
 **Google sign-in through one central address, no extra library.** Google won't accept
 wildcard subdomains, so all wholesalers' sites go through `vendoloop.com.au` and hand back
 with a 60-second one-time code. Google's own `google-auth` checks the identity token; a few

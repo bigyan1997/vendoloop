@@ -153,3 +153,17 @@ class InvitationSerializer(serializers.ModelSerializer):
             "id", "email", "full_name", "role", "business_name", "invited_by",
             "created_at", "expires_at",
         ]  # fmt: skip
+
+
+# --- Passwords --------------------------------------------------------------------------------
+
+
+class ResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField(max_length=64)
+    token = serializers.CharField(max_length=128)
+    new_password = serializers.CharField(max_length=256, trim_whitespace=False)
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(max_length=256, trim_whitespace=False)
+    new_password = serializers.CharField(max_length=256, trim_whitespace=False)

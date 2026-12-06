@@ -65,3 +65,17 @@ def invitation(invite, link: str) -> None:
         [invite.email],
         {"invite": invite, "tenant": invite.tenant, "customer": invite.customer, "link": link},
     )
+
+
+def password_reset(user, link: str) -> None:
+    _send("password_reset", [user.email], {"user": user, "link": link})
+
+
+def password_changed(user, request_ip: str | None) -> None:
+    from django.utils import timezone
+
+    _send(
+        "password_changed",
+        [user.email],
+        {"user": user, "when": sydney_time_text(timezone.now()), "ip": request_ip or "unknown"},
+    )

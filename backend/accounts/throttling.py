@@ -69,3 +69,15 @@ class GoogleIPThrottle(LoginIPThrottle):
 
 class InviteIPThrottle(LoginIPThrottle):
     scope = "invite_ip"
+
+
+class ResetIPThrottle(LoginIPThrottle):
+    scope = "reset_ip"
+
+
+class ResetEmailThrottle(LoginEmailThrottle):
+    scope = "reset_email"
+
+
+class PasswordChangeUserThrottle(ApplyUserThrottle):
+    scope = "password_change_user"
