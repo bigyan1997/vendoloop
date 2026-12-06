@@ -1,0 +1,24 @@
+# Vendoloop docs
+
+Plain-language notes on how Vendoloop is built and why. They're updated in the same commit
+as the code they describe, so they should always match `main`.
+
+| Doc | What's in it |
+|---|---|
+| [architecture.md](architecture.md) | The big picture: apps, API versioning, how a request finds its wholesaler |
+| [decisions.md](decisions.md) | Dated log of decisions and the reasons behind them |
+| [modules/common.md](modules/common.md) | Shared helpers: money and GST, Sydney time, domain errors |
+| [modules/tenants.md](modules/tenants.md) | Wholesalers (tenants), plans and limits, host lookup, `tenant-config` |
+
+Setup and everyday commands are in the [main README](../README.md).
+
+## Writing a module doc
+
+Each backend app gets `docs/modules/<app>.md` with these sections:
+
+1. **What it's for:** one paragraph.
+2. **Models:** fields that matter and why.
+3. **Functions to call:** services (writes) and selectors (reads) other apps may use.
+4. **API endpoints:** method, URL, who can call it, example response.
+5. **Business rules:** the rules it enforces, and where.
+6. **Tests:** what is covered and how to run them.

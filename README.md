@@ -68,10 +68,22 @@ npm run dev
 Open http://localhost:5174. The page shows "API status: ok" when everything is connected.
 Vite forwards `/api/*` to Django on 8001, the same way Vercel will forward it to Railway in production.
 
+### Trying it as a wholesaler
+
+Each wholesaler is a subdomain. Create one, then open its address:
+
+```bash
+cd backend && source .venv/bin/activate
+python manage.py create_tenant northside "Northside Provisions" --brand-color "#2F6B3A"
+```
+
+http://northside.localhost:5174 is now Northside's site (Chrome and Firefox handle `*.localhost`
+automatically). http://localhost:5174 is Vendoloop's own site.
+
 ## Checks (run inside the venv)
 
 ```bash
-cd backend
+cd backend && source .venv/bin/activate
 pytest                # tests
 ruff check .          # lint
 black .               # format
@@ -83,9 +95,12 @@ npm run lint
 npm run build
 ```
 
+More detail on how things work is in [docs/](docs/README.md).
+
 ## Useful URLs
 
 - http://localhost:5174 — React app
 - http://localhost:8001/api/v1/health — API health check
+- http://northside.localhost:5174/api/v1/tenant-config — a wholesaler's branding and plan features
 - http://localhost:8001/django-admin/ — Django's built-in admin (platform staff only;
   create a login with `python manage.py createsuperuser`)
