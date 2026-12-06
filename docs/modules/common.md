@@ -51,6 +51,10 @@ Response shape:
 { "detail": "You've reached the limit on your plan. Upgrade to add more.", "code": "plan_limit_reached" }
 ```
 
+DRF's own errors get a `code` too, whenever there's a single message: `not_authenticated`,
+`permission_denied`, `throttled`, `two_factor_setup_required`, `wrong_site`... **The app
+should react to `code`, never to the wording of `detail`**, which may change.
+
 Pass a message for a specific case: `raise DomainError("Cutoff for Monday has passed.")`.
 New rule errors (e.g. `CutoffPassed`) subclass `DomainError` in the app that owns the rule.
 
@@ -68,6 +72,11 @@ New rule errors (e.g. `CutoffPassed`) subclass `DomainError` in the app that own
 Used for two-factor secrets now, and Xero/OptimoRoute keys later. `FIELD_ENCRYPTION_KEY` can
 hold several comma-separated keys (newest first) so keys can be rotated. Development uses a
 fixed dev-only key; production refuses to start without a real one.
+
+## Security headers: `common/security_headers.py`
+
+Adds Content-Security-Policy, Permissions-Policy, Cross-Origin-Resource-Policy and (on the API)
+`Cache-Control: no-store` to every response. See [../security.md](../security.md).
 
 ## API endpoints
 

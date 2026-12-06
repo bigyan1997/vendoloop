@@ -22,3 +22,10 @@ def test_other_errors_fall_back_to_drf():
     response = api_exception_handler(NotFound(), {})
 
     assert response.status_code == 404
+
+
+def test_framework_errors_carry_a_code_too(client):
+    """The app reacts to codes (e.g. "two_factor_setup_required"), never to message text."""
+    response = client.get("/api/v1/accounts/me", HTTP_HOST="localhost")
+    assert response.status_code == 401
+    assert response.json()["code"] == "not_authenticated"

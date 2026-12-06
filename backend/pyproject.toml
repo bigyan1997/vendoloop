@@ -18,4 +18,4 @@ select = ["E", "F", "I", "B", "UP", "DJ"]
 # Security linter for our own code (run: bandit -c pyproject.toml -r .). Tests are skipped:
 # they use fake passwords and asserts on purpose. Exceptions are marked inline with
 # "# nosec <rule>" and a "# Safe: ..." comment saying why.
-exclude_dirs = [".venv", "accounts/tests", "common/tests", "tenants/tests", "conftest.py"]
+exclude_dirs = [".venv", "*/tests/*", "conftest.py"]

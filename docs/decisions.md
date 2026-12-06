@@ -4,6 +4,21 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 06/12/2026
 
+**Catalog rules (agreed before building).**
+- The plan's "products" limit counts **products**, not variants: "Sourdough" in 3 sizes is 1.
+  Archived products don't count.
+- **"GST applies" has no default.** Admins choose yes or no for each variant; the CSV must
+  have a `gst` column. *Why:* a wrong guess means wrong tax on every invoice.
+- **Categories are one level** (no sub-categories) for now.
+- **One supplier per product, optional** (some wholesalers make things themselves).
+- **A wholesaler-wide default cutoff, 1 day before at 2:00 pm Sydney time**, used when
+  neither the variant nor its category sets one.
+- **Archive, never delete.** Orders will point at products and variants. SKUs stay unique
+  even after archiving, so an old order's SKU always means one thing.
+- **CSV import is all or nothing**, with a preview first. Columns left out of the file aren't
+  touched; cells starting with `= + - @` are refused (CSV injection).
+- **Product images must be on Cloudinary**, matching the app's Content-Security-Policy.
+
 **Security checks run on every push, and headers lock down the browser.** Added `bandit` and
 `pip-audit` as development-only tools (they're never installed in production) and a GitHub
 Actions workflow that runs them alongside tests, lint, `npm audit` and Django's deploy check.

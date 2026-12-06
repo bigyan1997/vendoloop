@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "common",
     "tenants",
     "accounts",
+    "catalog",
 ]
 
 # Our own user model: logs in with email. See accounts/models.py.
@@ -140,6 +141,7 @@ THROTTLE_RATES = {
     # Safe: a rate limit, not a password.
     "password_change_user": "10/h",  # nosec B105
     "two_factor_ip": "10/m",
+    "catalog_import_user": "30/h",
     "two_factor_user": "20/h",
 }
 

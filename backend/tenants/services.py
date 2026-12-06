@@ -14,3 +14,25 @@ def create_tenant(*, name: str, slug: str, plan_code: str = DEFAULT_PLAN_CODE, *
     tenant.full_clean()
     tenant.save()
     return tenant
+
+
+def update_ordering_settings(request, tenant: Tenant, data: dict) -> Tenant:
+    """The wholesaler-wide default cutoff (the last fallback after variant and category)."""
+    from accounts import audit
+
+    changes = {
+        k: [str(getattr(tenant, k)), str(v)] for k, v in data.items() if getattr(tenant, k) != v
+    }
+    if changes:
+        for field, value in data.items():
+            setattr(tenant, field, value)
+        tenant.save(update_fields=[*data, "updated_at"])
+        audit.record(
+            "tenant.ordering_settings.updated",
+            tenant=tenant,
+            actor=request.user,
+            target=tenant,
+            request=request,
+            changes=changes,
+        )
+    return tenant

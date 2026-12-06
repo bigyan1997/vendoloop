@@ -22,6 +22,7 @@ backend/
   common/           shared helpers: money, Sydney time, domain errors
   tenants/          wholesalers, plans, host lookup middleware
   accounts/         people (User), cafés (Customer), Membership + roles, audit log
+  catalog/          suppliers, categories, products, variants (SKU, price, GST), CSV import
 frontend/
   src/              React (JavaScript) + Tailwind
 docs/               these notes

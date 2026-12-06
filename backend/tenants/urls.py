@@ -4,4 +4,5 @@ from . import views
 
 urlpatterns = [
     path("tenant-config", views.tenant_config_view, name="tenant-config"),
+    path("tenant-settings/ordering", views.ordering_settings_view, name="ordering-settings"),
 ]

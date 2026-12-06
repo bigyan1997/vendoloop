@@ -1,0 +1,168 @@
+"""What a wholesaler sells: suppliers, categories, products and their variants.
+
+A café orders a *variant* ("Sourdough loaf, 800g single"), never a product. Each variant has
+its own SKU, price and GST flag. Nothing here is ever deleted: products and variants are
+archived, because orders will keep pointing at them.
+"""
+
+from decimal import Decimal
+
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
+
+from common.models import TenantModel
+from common.validators import validate_au_phone
+from tenants.models import MAX_CUTOFF_DAYS
+
+from .validators import validate_image_url
+
+validate_sku = RegexValidator(
+    r"^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+    "Use letters, numbers, dots, dashes, underscores or slashes (no spaces), e.g. BRD-SD-800.",
+)
+
+# Both cutoff fields are set together, or neither (then the next fallback applies).
+CUTOFF_PAIR = Q(cutoff_days_before__isnull=True, cutoff_time__isnull=True) | Q(
+    cutoff_days_before__isnull=False, cutoff_time__isnull=False
+)
+
+
+class CutoffFields(models.Model):
+    cutoff_days_before = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(MAX_CUTOFF_DAYS)],
+        help_text="Days before delivery that orders lock. Empty = use the next fallback.",
+    )
+    cutoff_time = models.TimeField(null=True, blank=True, help_text="Sydney time, e.g. 14:00.")
+
+    class Meta:
+        abstract = True
+
+
+class Supplier(TenantModel):
+    """Who makes or supplies a product. Production lists (phase 2) are sent to them."""
+
+    name = models.CharField(max_length=120)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=20, blank=True, validators=[validate_au_phone])
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint("tenant", Lower("name"), name="supplier_name_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Category(TenantModel, CutoffFields):
+    """One level only, e.g. Bread, Dairy. Can set a default cutoff for its products."""
+
+    name = models.CharField(max_length=80)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(
+        default=True, help_text="Inactive categories hide their products from cafés."
+    )
+
+    class Meta:
+        verbose_name_plural = "categories"
+        ordering = ["sort_order", "name"]
+        constraints = [
+            models.UniqueConstraint("tenant", Lower("name"), name="category_name_unique"),
+            models.CheckConstraint(condition=CUTOFF_PAIR, name="category_cutoff_pair"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Product(TenantModel):
+    name = models.CharField(max_length=150)
+    description = models.TextField(max_length=2000, blank=True)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    supplier = models.ForeignKey(
+        Supplier, on_delete=models.PROTECT, null=True, blank=True, related_name="products"
+    )
+    image_url = models.URLField(blank=True, validators=[validate_image_url])
+    is_active = models.BooleanField(
+        default=True, help_text="Off = hidden from cafés for now (e.g. out of season)."
+    )
+    archived_at = models.DateTimeField(
+        null=True, blank=True, help_text="Archived = removed. Doesn't count toward the plan."
+    )
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            # Names identify products in CSV imports, so two live products can't share one.
+            models.UniqueConstraint(
+                "tenant",
+                Lower("name"),
+                condition=Q(archived_at__isnull=True),
+                name="product_name_unique_live",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Unit(models.TextChoices):
+    EACH = "each", "Each"
+    KG = "kg", "Kilogram"
+    G = "g", "Gram"
+    L = "l", "Litre"
+    ML = "ml", "Millilitre"
+    PACK = "pack", "Pack"
+    CASE = "case", "Case"
+    BOX = "box", "Box"
+    TRAY = "tray", "Tray"
+    BAG = "bag", "Bag"
+    DOZEN = "dozen", "Dozen"
+
+
+class Variant(TenantModel, CutoffFields):
+    """What a café actually orders. Prices are ex GST; GST is added by common.money.add_gst."""
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="variants")
+    sku = models.CharField("SKU", max_length=64, validators=[validate_sku])
+    name = models.CharField(max_length=100, help_text='e.g. "800g single" or "Case of 6".')
+    unit = models.CharField(max_length=10, choices=Unit.choices)
+    pack_size = models.DecimalField(
+        max_digits=10,
+        decimal_places=3,
+        default=1,
+        validators=[MinValueValidator(Decimal("0.001"))],
+        help_text="How many units in one, e.g. 6 for a case of 6, 2.5 for a 2.5 kg bag.",
+    )
+    base_price = models.DecimalField(
+        "Base price (ex GST)",
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0"))],
+    )
+    # No default on purpose: a wrong guess means wrong tax on every invoice.
+    gst_applicable = models.BooleanField("GST applies")
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["sort_order", "name"]
+        constraints = [
+            # Unique even when archived: an old order's SKU must always mean one thing.
+            models.UniqueConstraint("tenant", Lower("sku"), name="variant_sku_unique"),
+            models.CheckConstraint(
+                condition=Q(base_price__gte=0), name="variant_price_not_negative"
+            ),
+            models.CheckConstraint(condition=Q(pack_size__gt=0), name="variant_pack_size_positive"),
+            models.CheckConstraint(condition=CUTOFF_PAIR, name="variant_cutoff_pair"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product.name}: {self.name} ({self.sku})"

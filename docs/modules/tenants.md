@@ -32,6 +32,7 @@ are added with Stripe billing in phase 3.
 | `logo_url` | Their logo. When empty, the portal shows their initials |
 | `plan` | Which `Plan` they're on |
 | `is_active` | Inactive wholesalers' sites return 404. **Nothing is ever deleted** |
+| `default_cutoff_days_before` / `default_cutoff_time` | The last fallback for cutoffs (variant → category → this). Default **1 day before at 14:00** Sydney time; max 14 days |
 
 ### `TenantModel` (in `common/models.py`)
 
@@ -87,6 +88,8 @@ Vercel rewrite exists.
 | Method | URL | Who | Notes |
 |---|---|---|---|
 | GET | `/api/v1/tenant-config` | Anyone | 404 on the root domain |
+| GET | `/api/v1/tenant-settings/ordering` | Owner or staff (2FA on) | The default cutoff |
+| PATCH | `/api/v1/tenant-settings/ordering` | Owner only (2FA on) | `{"default_cutoff_days_before": 1, "default_cutoff_time": "14:00"}`. Audit-logged |
 
 Example (`northside.localhost:5174`):
 

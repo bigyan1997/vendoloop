@@ -1,8 +1,14 @@
+from datetime import time
+
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from common.validators import validate_abn
 
 from .validators import validate_hex_color, validate_tenant_slug
+
+# A cutoff further out than two weeks is almost certainly a typo.
+MAX_CUTOFF_DAYS = 14
 
 
 class Plan(models.Model):
@@ -41,6 +47,15 @@ class Tenant(models.Model):
     plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name="tenants")
     is_active = models.BooleanField(
         default=True, help_text="Inactive wholesalers' sites return 404. Data is never deleted."
+    )
+    # The last fallback for cutoffs: variant -> category -> these. "1 day before at 2 pm".
+    default_cutoff_days_before = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MaxValueValidator(MAX_CUTOFF_DAYS)],
+        help_text="Days before delivery that orders lock (0 = same day).",
+    )
+    default_cutoff_time = models.TimeField(
+        default=time(14, 0), help_text="Sydney time on that day, e.g. 14:00."
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

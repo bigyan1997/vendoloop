@@ -1,0 +1,157 @@
+# `catalog`: what a wholesaler sells
+
+## What it's for
+
+Each wholesaler's products: suppliers, categories, products and the **variants** cafés actually
+order (sizes and packs, each with its own SKU, price and GST flag). It also decides **which
+cutoff applies** to a variant, and imports products from a CSV file. Prices shown to cafés
+come from the `pricing` module (next step); the catalog holds only the base price.
+
+## Models
+
+All inherit `TenantModel`, so every row belongs to one wholesaler.
+
+### `Supplier`
+`name` (unique per wholesaler, ignoring case), `email`, `phone` (Australian format), `is_active`.
+Production lists (phase 2) are sent to suppliers. Never shown to cafés.
+
+### `Category`
+`name` (unique per wholesaler), `sort_order`, `is_active`, and an optional cutoff
+(`cutoff_days_before` + `cutoff_time`, both or neither). One level only. Switching a category
+off hides all its products from cafés.
+
+### `Product`
+`name`, `description`, `category` (required), `supplier` (optional), `image_url` (Cloudinary
+only), `is_active` (off = hidden from cafés for now), `archived_at` (archived = removed; doesn't
+count toward the plan). Two live products can't share a name (ignoring case), because names
+link CSV rows to products.
+
+### `Variant`
+What a café orders.
+
+| Field | Meaning |
+|---|---|
+| `sku` | Product code, unique per wholesaler ignoring case, **even when archived**. Letters, numbers, `. _ / -`, no spaces |
+| `name` | e.g. "800g single", "Case of 6" |
+| `unit` | each, kg, g, l, ml, pack, case, box, tray, bag, dozen |
+| `pack_size` | How many units in one (6 for a case of 6, 2.5 for a 2.5 kg bag). Above 0 |
+| `base_price` | AUD **ex GST**, 2 decimals, not negative |
+| `gst_applicable` | Yes/no, **no default**: must be chosen. Lots of food is GST-free |
+| `cutoff_days_before` / `cutoff_time` | Optional own cutoff (both or neither) |
+| `sort_order`, `is_active`, `archived_at` | As for products |
+
+The database itself enforces: unique SKUs and names, price ≥ 0, pack size > 0, cutoff pairs,
+GST flag present. So the rules hold even if a bug skips the service layer.
+
+## Cutoffs
+
+`selectors.cutoff_rule(variant)` returns the first that is set:
+
+1. the variant's own cutoff
+2. its category's cutoff
+3. the wholesaler's default (`Tenant.default_cutoff_*`, 1 day before at 14:00 unless changed)
+
+`selectors.lock_at(variant, delivery_date)` = (delivery date − days before) at the cutoff time,
+**Sydney time** (daylight saving handled). Orders and standing orders will use it to lock
+quantities. The admin API shows each variant's effective cutoff and where it comes from:
+`"cutoff": {"days_before": 1, "time": "14:00", "source": "tenant"}`.
+
+## Functions to call
+
+**Selectors (reads):** `cutoff_rule`, `lock_at`, `orderable_variants(tenant)` (what a café may
+order right now: variant, product and category all on, nothing archived; orders must check
+against this), `browse(tenant)`, `live_product_count(tenant)`, and the `*_for_admin` lists.
+
+**Services (writes):** `create_supplier`, `update_supplier`, `create_category`,
+`update_category`, `create_product(request, tenant, data, variants)`, `update_product`,
+`archive_product`, `restore_product`, `add_variant`, `update_variant`, `archive_variant`,
+`restore_variant`. Each one checks duplicates and the plan limit (when adding or restoring a
+product, with the wholesaler row locked so two requests can't both slip under it), and writes an
+audit entry. Updates log `{"field": [old, new]}`, so **every price change is on record**.
+
+## API endpoints
+
+All under `/api/v1/catalog/`. Admin = wholesaler owner or staff **with two-factor on**.
+Another wholesaler's ids always return 404, and a category or supplier id from another
+wholesaler is refused as "doesn't exist".
+
+| Method | URL | Who | Notes |
+|---|---|---|---|
+| GET, POST | `suppliers` | Admin | |
+| GET, PATCH | `suppliers/<id>` | Admin | |
+| GET, POST | `categories` | Admin | |
+| GET, PATCH | `categories/<id>` | Admin | |
+| GET | `products` | Admin | `?archived=1`, `?category=<id>`, `?q=<name or SKU>` |
+| POST | `products` | Admin | Product plus at least one variant (example below) |
+| GET, PATCH | `products/<id>` | Admin | |
+| POST | `products/<id>/archive`, `/restore` | Admin | Restore checks the plan limit |
+| POST | `products/<id>/variants` | Admin | Add a variant |
+| GET, PATCH | `variants/<id>` | Admin | |
+| POST | `variants/<id>/archive`, `/restore` | Admin | |
+| GET | `import/template` | Admin | CSV template with an example row |
+| POST | `import/preview` | Admin | Multipart `file`. What would change; saves nothing |
+| POST | `import/commit` | Admin | Same file again. Saves all rows, or none (400 with errors) |
+| GET | `browse` | Approved café | Categories → products → variants. Pending/rejected: 403 |
+
+Create a product:
+
+```json
+{
+  "name": "Sourdough loaf",
+  "category": 3,
+  "supplier": 1,
+  "variants": [
+    { "sku": "BRD-SD-800", "name": "800g single", "unit": "each", "base_price": "6.50", "gst_applicable": false },
+    { "sku": "BRD-SD-C6", "name": "Case of 6", "unit": "case", "pack_size": "6", "base_price": "36.00", "gst_applicable": false }
+  ]
+}
+```
+
+`browse` shows cafés only what they need: no supplier, no archived or switched-off items, and
+no price yet (prices come with `pricing`, because a café's price can differ from the base price).
+
+## CSV import
+
+One row per variant. Rows with the same product name become one product.
+
+| Column | Required | Example | Notes |
+|---|---|---|---|
+| `sku` | yes | BRD-SD-800 | Existing SKU = update that variant |
+| `product` | yes | Sourdough loaf | |
+| `variant` | yes | 800g single | |
+| `unit` | yes | each | One of the units above |
+| `price_ex_gst` | yes | 6.50 | `$` and `,` are fine; max 2 decimals |
+| `gst` | yes | no | yes/no, y/n, true/false, 1/0 |
+| `category` | yes | Bread | Created if new |
+| `pack_size` | no | 6 | Blank = 1 |
+| `supplier` | no | Sonoma Bakery | Created if new; blank = no supplier |
+| `description` | no | | |
+| `active` | no | yes | Blank = yes |
+| `cutoff_days_before` + `cutoff_time` | no | 1 + 14:00 | Both or neither; blank = use category/default |
+
+Rules:
+- **Preview first, then commit the same file.** Commit re-checks everything.
+- **All or nothing.** One bad row and nothing is saved; errors list row number (as in Excel),
+  column and message.
+- **Columns left out aren't touched.** A blank cell in an included optional column clears it.
+- Rows for the same product must agree on category, supplier and description.
+- An archived SKU must be restored before importing it.
+- The plan limit is checked for the whole file before anything is saved.
+- Safety: `.csv` only, 2 MB and 5,000 rows max, UTF-8 or Excel's Windows encoding, 30 uploads
+  per user per hour, and **cells starting with `= + - @` are refused** so a file can't plant
+  spreadsheet formulas ("CSV injection").
+- Each import writes one `catalog.import` audit entry with the counts.
+
+## Tests
+
+`pytest catalog` (74 tests):
+- database rules
+- the cutoff fallback and Sydney/daylight-saving lock times
+- admin create, update, archive and restore, search
+- duplicates, plan limits, the 2FA requirement, café and signed-out access
+- **tenant isolation**: lists, 404s, and refusing another wholesaler's category or supplier id
+- café browsing (hidden items, nothing internal leaked, pending cafés blocked)
+- CSV import: preview, commit, updates, every row error, all-or-nothing, the plan limit,
+  file checks, encodings, isolation
+
+The default-cutoff endpoint is tested in `tenants/tests/test_ordering_settings.py`.

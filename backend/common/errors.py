@@ -33,4 +33,11 @@ class FeatureNotAvailable(DomainError):
 def api_exception_handler(exc, context):
     if isinstance(exc, DomainError):
         return Response({"detail": exc.message, "code": exc.code}, status=exc.status_code)
-    return exception_handler(exc, context)
+    response = exception_handler(exc, context)
+    # Add DRF's error code next to a single message (e.g. "two_factor_setup_required",
+    # "not_authenticated", "throttled"), so the app can react without matching on text.
+    if response is not None and isinstance(response.data, dict) and "detail" in response.data:
+        codes = exc.get_codes() if hasattr(exc, "get_codes") else None
+        if isinstance(codes, str):
+            response.data.setdefault("code", codes)
+    return response
