@@ -22,12 +22,6 @@ export default function StatusPage({ kind }) {
       title: 'No account here yet',
       intro: `You’re signed in as ${me?.user?.email}, but you don’t have a trade account with ${tenant.name}.`,
     },
-    admin: {
-      title: `Welcome, ${me?.user?.full_name || 'team member'}`,
-      intro: me?.two_factor?.enabled
-        ? 'The wholesaler admin (orders, customers, products) is being built and will live here soon.'
-        : 'Turn on two-factor sign-in to use the wholesaler admin. You can do this from the admin once it’s ready.',
-    },
   }[kind]
 
   return (

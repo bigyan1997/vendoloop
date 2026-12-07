@@ -23,6 +23,7 @@ backend/
   tenants/          wholesalers, plans, host lookup middleware
   accounts/         people (User), cafés (Customer), Membership + roles, audit log
   catalog/          suppliers, categories, products, variants (SKU, price, GST), CSV import
+  pricing/          price lists + quantity breaks, groups, prices for one café, get_price()
 frontend/
   src/              React (JavaScript) + Tailwind
 docs/               these notes

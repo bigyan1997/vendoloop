@@ -14,13 +14,18 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from accounts.permissions import IsApprovedCustomer, IsTenantAdmin
+from accounts.selectors import customers_for_admin
 from accounts.throttling import ApplyUserThrottle
+from accounts.view_as import acting_customer
+from pricing.selectors import prices_for
 
 from . import importer, selectors, services
 from .serializers import (
     BrowseCategorySerializer,
     CategorySerializer,
+    CustomerPrivacySerializer,
     NewProductSerializer,
+    PrivacyGroupSerializer,
     ProductSerializer,
     SupplierSerializer,
     VariantSerializer,
@@ -194,6 +199,48 @@ def variant_restore_view(request, pk):
     )
 
 
+# --- Privacy groups ---------------------------------------------------------------------------
+
+
+def _privacy_group_out(request, pk, code=status.HTTP_200_OK):
+    group = selectors.privacy_groups_for_admin(request.tenant).get(pk=pk)
+    return Response(PrivacyGroupSerializer(group).data, status=code)
+
+
+@api_view(["GET", "POST"])
+@permission_classes(ADMIN)
+def privacy_group_list_view(request):
+    if request.method == "POST":
+        data = _validated(PrivacyGroupSerializer, request)
+        group = services.create_privacy_group(request, request.tenant, name=data["name"])
+        return _privacy_group_out(request, group.pk, status.HTTP_201_CREATED)
+    groups = selectors.privacy_groups_for_admin(request.tenant)
+    return Response(PrivacyGroupSerializer(groups, many=True).data)
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes(ADMIN)
+def privacy_group_detail_view(request, pk):
+    group = get_object_or_404(selectors.privacy_groups_for_admin(request.tenant), pk=pk)
+    if request.method == "DELETE":
+        services.delete_privacy_group(request, group)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    data = _validated(PrivacyGroupSerializer, request, group)
+    services.rename_privacy_group(request, group, name=data["name"])
+    return _privacy_group_out(request, pk)
+
+
+@api_view(["GET", "PUT"])
+@permission_classes(ADMIN)
+def customer_privacy_view(request, pk):
+    """Which privacy groups one café is in: {"privacy_groups": [1, 4]}."""
+    customer = get_object_or_404(customers_for_admin(request.tenant), pk=pk)
+    if request.method == "PUT":
+        data = _validated(CustomerPrivacySerializer, request)
+        services.set_customer_privacy_groups(request, customer, data["privacy_groups"])
+    return Response({"privacy_groups": selectors.privacy_group_ids_for(customer)})
+
+
 # --- CSV import -----------------------------------------------------------------------------
 
 
@@ -248,5 +295,9 @@ def import_commit_view(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated, IsApprovedCustomer])
 def browse_view(request):
-    """Everything an approved café can order, grouped by category."""
-    return Response(BrowseCategorySerializer(selectors.browse(request.tenant), many=True).data)
+    """Everything an approved café can order, grouped by category, at this café's prices."""
+    customer = acting_customer(request)
+    categories = list(selectors.browse(request.tenant, customer))
+    variants = [v for c in categories for p in c.orderable for v in p.orderable]
+    context = {"prices": prices_for(customer, variants)}
+    return Response(BrowseCategorySerializer(categories, many=True, context=context).data)

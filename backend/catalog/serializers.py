@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Category, Product, Supplier, Variant
+from .models import Category, PrivacyGroup, Product, Supplier, Variant
 from .selectors import cutoff_rule
 
 
@@ -82,6 +82,7 @@ class VariantSerializer(CutoffPairMixin, serializers.ModelSerializer):
 class ProductSerializer(serializers.ModelSerializer):
     category = TenantRelatedField(Category)
     supplier = TenantRelatedField(Supplier, allow_null=True, required=False)
+    privacy_groups = TenantRelatedField(PrivacyGroup, many=True, required=False)
     variants = VariantSerializer(many=True, read_only=True)
 
     class Meta:
@@ -95,6 +96,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "image_url",
             "is_active",
             "archived_at",
+            "privacy_groups",
             "variants",
         ]
         read_only_fields = ["archived_at"]
@@ -117,15 +119,53 @@ class NewProductSerializer(ProductSerializer):
         return value
 
 
+class PrivacyGroupSerializer(serializers.ModelSerializer):
+    product_count = serializers.IntegerField(read_only=True, default=0)
+    customer_ids = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PrivacyGroup
+        fields = ["id", "name", "product_count", "customer_ids"]
+
+    def validate_name(self, value):
+        return value.strip()
+
+    def get_customer_ids(self, group) -> list:
+        return sorted(c.pk for c in group.customers.all())
+
+
+class CustomerPrivacySerializer(serializers.Serializer):
+    privacy_groups = TenantRelatedField(PrivacyGroup, many=True)
+
+
 # --- Café portal ----------------------------------------------------------------------------
-# Cafés see what they can order, nothing internal: no supplier, no archived items, no price yet.
+# Cafés see what they can order, nothing internal: no supplier, no archived items, and only
+# their own price (never the base price or how it was worked out).
 
 
 class BrowseVariantSerializer(serializers.ModelSerializer):
+    price = serializers.SerializerMethodField()
+    breaks = serializers.SerializerMethodField()
+
     class Meta:
         model = Variant
-        fields = ["id", "sku", "name", "unit", "pack_size", "gst_applicable"]
-        # TODO(phase1): add the café's own price once pricing.get_price() exists.
+        fields = ["id", "sku", "name", "unit", "pack_size", "gst_applicable", "price", "breaks"]
+
+    def _price(self, variant):
+        return self.context["prices"][variant.pk]
+
+    def get_price(self, variant) -> str:
+        """This café's price for one, ex GST."""
+        return str(self._price(variant).unit_price)
+
+    def get_breaks(self, variant) -> list:
+        """Cheaper prices from a quantity up, e.g. [{"min_qty": 10, "price": "4.10"}]."""
+        price = self._price(variant)
+        return [
+            {"min_qty": b.min_qty, "price": str(b.price)}
+            for b in price.breaks
+            if b.min_qty > 1 and b.price < price.unit_price
+        ]
 
 
 class BrowseProductSerializer(serializers.ModelSerializer):

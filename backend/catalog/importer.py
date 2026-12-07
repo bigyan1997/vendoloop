@@ -12,8 +12,6 @@ Rules, in plain words:
   formulas that run when someone opens an export later ("CSV injection").
 """
 
-import csv
-import io
 import re
 from dataclasses import dataclass, field
 from datetime import time
@@ -24,13 +22,12 @@ from django.db import transaction
 from django.db.models.functions import Lower
 
 from accounts import audit
+from common import csv_files
 from tenants.entitlements import within_limit
 from tenants.models import MAX_CUTOFF_DAYS, Tenant
 
 from .models import Category, Product, Supplier, Unit, Variant, validate_sku
 
-MAX_FILE_BYTES = 2 * 1024 * 1024
-MAX_ROWS = 5000
 MAX_ERRORS_SHOWN = 200
 
 REQUIRED = ["sku", "product", "variant", "unit", "price_ex_gst", "gst", "category"]
@@ -59,13 +56,11 @@ TEMPLATE_EXAMPLE = {
     "cutoff_time": "14:00",
 }
 
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 YES = {"yes", "y", "true", "1"}
 NO = {"no", "n", "false", "0"}
 
 
-class ImportFileError(Exception):
-    """The file as a whole can't be read (wrong type, too big, missing columns...)."""
+ImportFileError = csv_files.ImportFileError  # the views catch it as importer.ImportFileError
 
 
 @dataclass
@@ -117,11 +112,7 @@ class Plan:
 
 
 def template_csv() -> str:
-    out = io.StringIO()
-    writer = csv.DictWriter(out, fieldnames=COLUMNS)
-    writer.writeheader()
-    writer.writerow(TEMPLATE_EXAMPLE)
-    return out.getvalue()
+    return csv_files.template(COLUMNS, TEMPLATE_EXAMPLE)
 
 
 # --- Reading the file -----------------------------------------------------------------------
@@ -129,76 +120,18 @@ def template_csv() -> str:
 
 def read_file(upload) -> list[dict]:
     """Uploaded file -> list of {column: cell} with lower-case column names."""
-    if not upload.name.lower().endswith(".csv"):
-        raise ImportFileError("Upload a .csv file. In Excel: File > Save As > CSV UTF-8.")
-    if upload.size > MAX_FILE_BYTES:
-        raise ImportFileError("The file is over 2 MB. Split it into smaller files.")
-    raw = upload.read(MAX_FILE_BYTES + 1)
-    if b"\x00" in raw:
-        raise ImportFileError("That doesn't look like a CSV file.")
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        # Older Excel on Windows saves "CSV" in this encoding.
-        text = raw.decode("cp1252", errors="replace")
-    reader = csv.DictReader(io.StringIO(text, newline=""))
-    if not reader.fieldnames:
-        raise ImportFileError("The file is empty.")
-    headers = [(h or "").strip().lower() for h in reader.fieldnames]
-    missing = [c for c in REQUIRED if c not in headers]
-    if missing:
-        raise ImportFileError(f"Missing column(s): {', '.join(missing)}. Download the template.")
-    unknown = [h for h in headers if h and h not in COLUMNS]
-    if unknown:
-        raise ImportFileError(f"Unknown column(s): {', '.join(unknown)}.")
-    if len(set(headers)) != len(headers):
-        raise ImportFileError("A column appears twice.")
-    rows = []
-    try:
-        for record in reader:
-            if len(rows) >= MAX_ROWS:
-                raise ImportFileError(f"Too many rows (max {MAX_ROWS}). Split the file.")
-            values = list(record.values())
-            if any(isinstance(v, list) for v in values):
-                raise ImportFileError(
-                    f"Row {reader.line_num} has more cells than there are columns."
-                )
-            cells = {h: (v or "").strip() for h, v in zip(headers, values, strict=True)}
-            if any(cells.values()):  # skip fully blank lines
-                cells["_row"] = reader.line_num
-                rows.append(cells)
-    except csv.Error as error:
-        raise ImportFileError(f"The file couldn't be read as CSV ({error}).") from error
-    if not rows:
-        raise ImportFileError("The file has a header but no products.")
-    return rows
+    return csv_files.read_csv(upload, required=REQUIRED, columns=COLUMNS, noun="products")
 
 
 # --- Checking each row ----------------------------------------------------------------------
 
 
-def _text(cells, column, errors, number, *, max_length, required=True):
-    value = cells.get(column, "")
-    if not value:
-        if required:
-            errors.append(_error(number, column, "Required."))
-        return value
-    if value.startswith(FORMULA_START):
-        errors.append(_error(number, column, "Can't start with = + - or @."))
-    if len(value) > max_length:
-        errors.append(_error(number, column, f"Too long (max {max_length} characters)."))
-    return value
-
-
-def _error(row, column, message):
-    return {"row": row, "column": column, "message": message}
+_text = csv_files.text
+_error = csv_files.error
 
 
 def _decimal(value: str, *, places: int) -> Decimal:
-    value = value.replace("$", "").replace(",", "").strip()
-    if not re.fullmatch(rf"\d+(\.\d{{1,{places}}})?", value):
-        raise ValueError
-    return Decimal(value)
+    return csv_files.decimal(value, places=places)
 
 
 def _yes_no(value: str) -> bool:

@@ -11,7 +11,7 @@ from common.errors import DomainError
 from tenants.entitlements import require_within_limit
 from tenants.models import Tenant
 
-from .models import Category, Product, Supplier, Variant
+from .models import Category, PrivacyGroup, Product, Supplier, Variant
 from .selectors import live_product_count
 
 
@@ -160,12 +160,16 @@ def _lock_tenant(tenant: Tenant) -> Tenant:
 def create_product(request, tenant: Tenant, data: dict, variants: list[dict]) -> Product:
     tenant = _lock_tenant(tenant)
     require_within_limit(tenant, "products", live_product_count(tenant) + 1)
+    data = dict(data)
+    groups = data.pop("privacy_groups", [])
     _check_product_name_free(tenant, data["name"])
     _check_skus_free(tenant, [v["sku"] for v in variants])
     with _friendly_integrity_errors():
         product = Product.objects.create(tenant=tenant, **data)
         for variant in variants:
             Variant.objects.create(tenant=tenant, product=product, **variant)
+    _check_same_tenant(tenant, groups)
+    product.privacy_groups.set(groups)
     audit.record(
         "catalog.product.created",
         tenant=tenant,
@@ -177,10 +181,92 @@ def create_product(request, tenant: Tenant, data: dict, variants: list[dict]) ->
     return product
 
 
+@transaction.atomic
 def update_product(request, product: Product, data: dict) -> Product:
+    data = dict(data)
+    groups = data.pop("privacy_groups", None)
     if "name" in data and product.archived_at is None:
         _check_product_name_free(product.tenant, data["name"], exclude=product)
-    return _apply(request, product, data, "catalog.product.updated")
+    product = _apply(request, product, data, "catalog.product.updated")
+    if groups is not None:
+        set_product_privacy_groups(request, product, groups)
+    return product
+
+
+# --- Privacy groups (who can see which products) --------------------------------------------
+
+
+class PrivacyGroupInUse(DomainError):
+    code = "privacy_group_in_use"
+    default_message = (
+        "Some products are restricted to this group. Take it off those products first, "
+        "so they don't suddenly become visible to every café."
+    )
+
+
+def _check_same_tenant(tenant: Tenant, objects) -> None:
+    # Serializers only accept this wholesaler's ids; this is the second lock on the door.
+    if any(obj.tenant_id != tenant.pk for obj in objects):
+        raise ValueError("Cross-tenant relation refused.")
+
+
+def _ids(objects) -> list[int]:
+    return sorted(obj.pk for obj in objects)
+
+
+def set_product_privacy_groups(request, product: Product, groups) -> Product:
+    """Empty = every café sees it. Otherwise only cafés in one of these groups."""
+    _check_same_tenant(product.tenant, groups)
+    before = _ids(product.privacy_groups.all())
+    after = _ids(groups)
+    if before != after:
+        product.privacy_groups.set(groups)
+        audit.record(
+            "catalog.product.privacy_changed", tenant=product.tenant, actor=request.user,
+            target=product, request=request, changes={"privacy_groups": [before, after]},
+        )  # fmt: skip
+    return product
+
+
+def create_privacy_group(request, tenant: Tenant, *, name: str) -> PrivacyGroup:
+    name = name.strip()
+    _check_name_free(PrivacyGroup, tenant, name, label="privacy group")
+    return _create(request, PrivacyGroup, tenant, {"name": name}, "catalog.privacy_group.created")
+
+
+def rename_privacy_group(request, group: PrivacyGroup, *, name: str) -> PrivacyGroup:
+    name = name.strip()
+    _check_name_free(PrivacyGroup, group.tenant, name, exclude=group, label="privacy group")
+    return _apply(request, group, {"name": name}, "catalog.privacy_group.renamed")
+
+
+def delete_privacy_group(request, group: PrivacyGroup) -> None:
+    if group.products.exists():
+        raise PrivacyGroupInUse()
+    audit.record(
+        "catalog.privacy_group.deleted", tenant=group.tenant, actor=request.user,
+        target=group, request=request, name=group.name,
+    )  # fmt: skip
+    group.delete()
+
+
+def set_customer_privacy_groups(request, customer, groups) -> None:
+    """Which privacy groups one café is in. `customer` comes from accounts' selectors."""
+    _check_same_tenant(customer.tenant, groups)
+    tenant_groups = PrivacyGroup.objects.for_tenant(customer.tenant)
+    before = _ids(tenant_groups.filter(customers=customer))
+    after = _ids(groups)
+    if before == after:
+        return
+    with transaction.atomic():
+        for group in tenant_groups.filter(pk__in=set(before) - set(after)):
+            group.customers.remove(customer)
+        for group in groups:
+            group.customers.add(customer)
+    audit.record(
+        "catalog.customer.privacy_changed", tenant=customer.tenant, actor=request.user,
+        target=customer, request=request, changes={"privacy_groups": [before, after]},
+    )  # fmt: skip
 
 
 def archive_product(request, product: Product) -> Product:

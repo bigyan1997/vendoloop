@@ -54,6 +54,15 @@ class ResendEmailThrottle(LoginEmailThrottle):
     scope = "resend_email"
 
 
+class AdminResetUserThrottle(_SettingsRateThrottle):
+    """Per admin: stops the "send reset link" button being used to flood someone's inbox."""
+
+    scope = "admin_reset_user"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
+
+
 class ApplyUserThrottle(_SettingsRateThrottle):
     scope = "apply_user"
 

@@ -49,6 +49,9 @@ can ever match it.
 | `street`, `suburb`, `state`, `postcode` | Delivery address. `state` is NSW, VIC, QLD, WA, SA, TAS, ACT or NT; postcode is 4 digits |
 | `status` | `unverified` → `pending` → `approved` or `rejected` (see below) |
 | `decided_at`, `decided_by` | When and by whom it was approved or rejected |
+| `reference_code` | Optional account code (e.g. from the accounting system). Unique per wholesaler, ignoring case, when filled in |
+| `activity` | Optional customer type (`CustomerActivity`: the wholesaler's own list, e.g. Café, Hotel, Coffee cart). A type in use can't be deleted |
+| `ordering_paused`, `ordering_paused_note` | Ordering on hold. The customer still signs in and browses (with a "paused" message) but can't order. The note is only for the wholesaler |
 
 Statuses:
 
@@ -59,7 +62,9 @@ Statuses:
 | `approved` | Approved | Yes | **Yes** |
 | `rejected` | Not approved. They can't reapply themselves | Yes | No |
 
-`customer.can_order` is `True` only when approved.
+`customer.can_order` is `True` only when approved (it decides portal access).
+**`services.ensure_can_place_orders(customer)`** is what the orders module must call before
+creating or changing an order: it raises `not_approved` or `ordering_paused` (403).
 
 ### `Membership` (a person's access to one wholesaler)
 
@@ -202,6 +207,7 @@ application is `pending` straight away (their email is already confirmed).
 | POST | `/api/v1/accounts/apply` | Signed in, no account here yet | Business details → 201 `pending` |
 | GET | `/api/v1/accounts/customers?status=pending` | Owners and staff | The approval queue (also `approved`, `rejected`) |
 | GET | `/api/v1/accounts/customers/{id}` | Owners and staff | One café with its contacts |
+| PATCH | `/api/v1/accounts/customers/{id}` | Owners and staff | Edit business details (name, ABN, phone, address). Audit-logged (`customer.updated`) |
 | POST | `/api/v1/accounts/customers/{id}/approve` | Owners and staff | Approve (checks the plan's customer limit) |
 | POST | `/api/v1/accounts/customers/{id}/reject` | Owners and staff | Reject |
 
@@ -347,6 +353,64 @@ Accepting signs them straight in (same reply as `login`). The link then stops wo
 
 Another wholesaler's invitation returns 404. A link only works on its own wholesaler's site.
 
+### Customer admin extras
+
+| Method | URL | Who | Does |
+|---|---|---|---|
+| POST | `/api/v1/accounts/customers/{id}/ordering-hold` | Owners and staff | `{"paused": true, "note": "..."}` pauses; `paused: false` resumes and clears the note. Who paused it (or last changed the note) and when are saved as `ordering_paused_by` / `ordering_paused_at` and shown next to the note. Audit-logged |
+| POST | `/api/v1/accounts/customers/{id}/send-password-reset` | Owners and staff (20 an hour each) | `{email}` of one of this customer's logins → emails them a reset link. Audit-logged (`password.reset_sent_by_admin`). Nobody on the team sees or sets the password |
+| POST | `/api/v1/accounts/customers/{id}/invite` | Owners and staff | Invite another person to order for this customer (`{email, full_name}`). Not for rejected customers |
+| GET, POST | `/api/v1/accounts/activities` | Owners and staff | Customer types, each with `customer_count` |
+| PATCH, DELETE | `/api/v1/accounts/activities/{id}` | Owners and staff | Rename; delete only when no customer has it |
+| POST | `/api/v1/accounts/customers/{id}/view-as` | Owners and staff | Start viewing as this customer (see below) |
+| POST | `/api/v1/accounts/view-as/end` | Owners and staff | Stop viewing as a customer |
+
+`PATCH customers/{id}` and `POST customers` also take `reference_code` and `activity`.
+`POST customers` takes `send_invite` (default `true`); with `false` the contact fields are
+optional and no email is sent (invite someone later from the customer's page). The
+customer list includes `last_signed_in_at`: the latest sign-in by anyone at that customer **on
+this wholesaler's site** (sign-ins elsewhere don't count).
+
+### View as customer
+
+Staff can open the ordering site **as one customer sees it**, with their prices, their
+products and their ordering hold, and (once orders exist) place an order on their behalf.
+
+- `POST /api/v1/accounts/customers/{id}/view-as` (owners and staff, approved customers only)
+  returns `{token, expires_at, customer}`. Only the token's SHA-256 is stored
+  (`ViewAsSession`), and it lasts **60 minutes**.
+- The browser sends the token as the `X-View-As` header. It's kept in `sessionStorage`, so it
+  belongs to one tab and a reload keeps the view.
+- The server accepts it only if all of these hold: same wholesaler, the **same staff member's**
+  login, that person is still owner/staff with two-factor on, it isn't ended or expired, and the
+  customer is still approved. Otherwise it's ignored and the request is a normal staff request.
+  A stolen token on its own is useless.
+- While it's valid, customer endpoints (`IsApprovedCustomer`, catalogue browse, and ordering
+  later) act as that customer via `view_as.acting_customer(request)`. Account endpoints
+  (password, two-factor, devices, team) ignore it: you're still yourself.
+- `GET /me` adds `viewing_as {customer, expires_at}`.
+- `POST /api/v1/accounts/view-as/end` ends it.
+- Start and end are audit-logged (`customer.view_as_started` / `customer.view_as_ended`).
+- Business rules are the same as for the customer: **no cutoff bypass**, and a paused customer
+  can't be ordered for either.
+- TODO(phase4): sales reps get it too.
+
+### The team
+
+| Method | URL | Who | Does |
+|---|---|---|---|
+| GET | `/api/v1/accounts/team` | Owners and staff | Everyone with admin access: name, email, role, two-factor on, `is_you`, since |
+| POST | `/api/v1/accounts/team/{id}/remove` | Owners | Removes someone's access (not your own: `cannot_remove_self`) |
+
+Removing a member **doesn't delete anything**: the membership is switched off, their signed-in
+devices for this wholesaler are signed out at once, and it's audit-logged
+(`team.member_removed`). Their login still works for any other wholesaler.
+
+**Inviting a removed person again** works: accepting switches the old membership back on with
+the new role, instead of failing because one already exists. Only active memberships block a
+new invitation. The plan's admin-user limit counts active owners and staff plus open
+invitations for owners or staff, so removed people free up a seat.
+
 ## Forgotten and changed passwords (step 6)
 
 | Method | URL | Who | Does |
@@ -401,7 +465,7 @@ then posts `{challenge, code}` to `login/2fa`. `code` can be the 6-digit app cod
 
 ### Setting it up
 
-1. `POST 2fa/setup` → `{secret, otpauth_uri}`. The app shows the URI as a QR code (and the
+1. `POST 2fa/setup` → `{secret, otpauth_uri, qr_code}`. The app shows the URI as a QR code (and the
    secret as text for manual entry).
 2. The person scans it in Google Authenticator, Microsoft Authenticator, 1Password, etc.
 3. `POST 2fa/confirm {code}` → it's on, and the reply has **10 backup codes, shown once**.
@@ -420,7 +484,7 @@ python manage.py setup_two_factor ops@vendoloop.com.au --reset   # lost phone
 |---|---|---|---|
 | POST | `/api/v1/accounts/login/2fa` | Public (rate-limited) | `{challenge, code}` → signed in |
 | GET | `/api/v1/accounts/2fa` | Signed in | `{enabled, required, backup_codes_left}` |
-| POST | `/api/v1/accounts/2fa/setup` | Signed in | New secret + `otpauth_uri` |
+| POST | `/api/v1/accounts/2fa/setup` | Signed in | New secret + `otpauth_uri` + `qr_code` (an SVG image as a data URI, drawn on our server with `qrcode`) |
 | POST | `/api/v1/accounts/2fa/confirm` | Signed in | `{code}` → on; returns backup codes |
 | POST | `/api/v1/accounts/2fa/backup-codes` | Signed in | `{code}` → 10 new backup codes (old ones die) |
 | POST | `/api/v1/accounts/2fa/disable` | Signed in, cafés only | `{code, password}` → off |

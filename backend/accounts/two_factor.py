@@ -16,8 +16,10 @@ import struct
 import time
 import urllib.parse
 
+import qrcode
 from django.db import transaction
 from django.utils import timezone
+from qrcode.image.svg import SvgPathImage
 
 from common import crypto
 from common.errors import DomainError
@@ -102,6 +104,14 @@ def is_enabled(user: User) -> bool:
 
 
 # --- Setting up and checking ----------------------------------------------------------------
+
+
+def qr_code_data_uri(uri: str) -> str:
+    """The otpauth link as a QR code: an SVG data URI for an <img>, so it can't run anything.
+    Drawn on our server (the secret never goes to a third-party QR service)."""
+    image = qrcode.make(uri, image_factory=SvgPathImage, box_size=10, border=2)
+    svg = image.to_string()
+    return "data:image/svg+xml;base64," + base64.b64encode(svg).decode("ascii")
 
 
 def start_setup(user: User) -> tuple[str, str]:

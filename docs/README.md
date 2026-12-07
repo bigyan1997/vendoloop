@@ -14,6 +14,7 @@ as the code they describe, so they should always match `main`.
 | [modules/tenants.md](modules/tenants.md) | Wholesalers (tenants), plans and limits, host lookup, `tenant-config` |
 | [modules/catalog.md](modules/catalog.md) | Products, variants, categories, suppliers, cutoff fallback, CSV import, café browsing |
 | [modules/accounts.md](modules/accounts.md) | People, cafés (customers), memberships and roles, passwords, audit log |
+| [modules/pricing.md](modules/pricing.md) | Price lists and quantity breaks, customer groups, prices for one café, `get_price()` |
 
 Setup and everyday commands are in the [main README](../README.md).
 

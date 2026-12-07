@@ -90,6 +90,12 @@ Vercel rewrite exists.
 | GET | `/api/v1/tenant-config` | Anyone | 404 on the root domain |
 | GET | `/api/v1/tenant-settings/ordering` | Owner or staff (2FA on) | The default cutoff |
 | PATCH | `/api/v1/tenant-settings/ordering` | Owner only (2FA on) | `{"default_cutoff_days_before": 1, "default_cutoff_time": "14:00"}`. Audit-logged |
+| GET | `/api/v1/tenant-settings/branding` | Owner or staff (2FA on) | `{"brand_color": "#2F6B3A"}`, or `""` for Vendoloop orange |
+| PATCH | `/api/v1/tenant-settings/branding` | Owner only (2FA on) | Only `#RRGGBB` is accepted. Audit-logged (`tenant.branding.updated`). Logo upload comes with Cloudinary |
+| GET | `/api/v1/tenant-settings/overview` | Owner or staff (2FA on) | The admin dashboard: `plan`, `usage` (`customers`, `products`, `price_lists`, `admin_users`: `{used, limit}`, `null` = unlimited), `attention` (`pending_customers`, `open_invitations`), `customers` (pending / approved / rejected, plus `paused` = approved ones on hold), `products` (shown / hidden / archived) |
+
+The overview gets each count from the owning module's selectors (`accounts`, `catalog`,
+`pricing`), never their models.
 
 Example (`northside.localhost:5174`):
 

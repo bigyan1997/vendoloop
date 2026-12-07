@@ -73,6 +73,14 @@ Used for two-factor secrets now, and Xero/OptimoRoute keys later. `FIELD_ENCRYPT
 hold several comma-separated keys (newest first) so keys can be rotated. Development uses a
 fixed dev-only key; production refuses to start without a real one.
 
+## Reading CSV uploads: `common/csv_files.py`
+
+Every CSV import (products, price lists) reads files through `read_csv(upload, required=...,
+columns=..., noun=...)`: .csv only, 2 MB and 5,000 rows at most, no binary content, UTF-8 or
+older Excel's encoding, and missing/unknown/repeated columns refused. `text()` refuses cells
+starting with `= + - @` (CSV injection); `decimal()` accepts "$1,234.50". Each importer adds
+its own row rules on top.
+
 ## Security headers: `common/security_headers.py`
 
 Adds Content-Security-Policy, Permissions-Policy, Cross-Origin-Resource-Policy and (on the API)

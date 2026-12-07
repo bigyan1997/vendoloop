@@ -81,6 +81,26 @@ class Category(TenantModel, CutoffFields):
         return self.name
 
 
+class PrivacyGroup(TenantModel):
+    """Restricts who can see some products. A product with no privacy groups is visible to
+    every approved café; a product in one or more groups is visible only to cafés in at least
+    one of them. A café can be in several groups."""
+
+    name = models.CharField(max_length=80)
+    customers = models.ManyToManyField(
+        "accounts.Customer", blank=True, related_name="privacy_groups"
+    )
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint("tenant", Lower("name"), name="privacy_group_name_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Product(TenantModel):
     name = models.CharField(max_length=150)
     description = models.TextField(max_length=2000, blank=True)
@@ -94,6 +114,12 @@ class Product(TenantModel):
     )
     archived_at = models.DateTimeField(
         null=True, blank=True, help_text="Archived = removed. Doesn't count toward the plan."
+    )
+    privacy_groups = models.ManyToManyField(
+        PrivacyGroup,
+        blank=True,
+        related_name="products",
+        help_text="Empty = every café. Otherwise only cafés in one of these groups see it.",
     )
 
     class Meta:

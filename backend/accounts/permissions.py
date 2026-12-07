@@ -55,6 +55,10 @@ class IsApprovedCustomer(BasePermission):
     message = "Your account is waiting for the wholesaler's approval."
 
     def has_permission(self, request, view):
+        from . import view_as
+
+        if view_as.current(request) is not None:  # staff viewing as an approved customer
+            return True
         membership = current_membership(request)
         return (
             membership is not None

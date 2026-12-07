@@ -9,7 +9,7 @@ class LoginSerializer(serializers.Serializer):
     turnstile_token = serializers.CharField(max_length=4096)
 
 
-def me_data(user, membership: Membership | None) -> dict:
+def me_data(user, membership: Membership | None, view_as_session=None) -> dict:
     from . import two_factor
 
     customer = membership.customer if membership and membership.customer_id else None
@@ -34,12 +34,28 @@ def me_data(user, membership: Membership | None) -> dict:
                         "business_name": customer.business_name,
                         "status": customer.status,
                         "can_order": customer.can_order,
+                        "ordering_paused": customer.ordering_paused,
                     }
                     if customer
                     else None
                 ),
             }
             if membership
+            else None
+        ),
+        # Set while a staff member is viewing the site as one of their customers.
+        "viewing_as": (
+            {
+                "customer": {
+                    "id": view_as_session.customer.id,
+                    "business_name": view_as_session.customer.business_name,
+                    "status": view_as_session.customer.status,
+                    "can_order": view_as_session.customer.can_order,
+                    "ordering_paused": view_as_session.customer.ordering_paused,
+                },
+                "expires_at": view_as_session.expires_at,
+            }
+            if view_as_session is not None
             else None
         ),
     }
@@ -109,12 +125,18 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
 
     contacts = serializers.SerializerMethodField()
     decided_by = serializers.SerializerMethodField()
+    ordering_paused_by = serializers.SerializerMethodField()
+    activity_name = serializers.CharField(source="activity.name", default=None)
+    last_signed_in_at = serializers.DateTimeField(default=None)
 
     class Meta:
         model = Customer
         fields = [
             "id", "business_name", "abn", "phone", "street", "suburb", "state", "postcode",
             "status", "created_at", "decided_at", "decided_by", "contacts",
+            "reference_code", "activity", "activity_name", "ordering_paused",
+            "ordering_paused_note", "ordering_paused_by", "ordering_paused_at",
+            "last_signed_in_at",
         ]  # fmt: skip
 
     def get_contacts(self, customer):
@@ -126,15 +148,66 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
     def get_decided_by(self, customer):
         return customer.decided_by.full_name if customer.decided_by else None
 
+    def get_ordering_paused_by(self, customer):
+        """The team member's name (email if they have none). None if their login is gone."""
+        user = customer.ordering_paused_by
+        return (user.full_name or user.email) if user else None
+
 
 # --- Invitations ------------------------------------------------------------------------------
 
 from .models import Invitation  # noqa: E402
 
 
-class AddCustomerSerializer(BusinessSerializer):
-    contact_name = serializers.CharField(max_length=150)
-    contact_email = serializers.EmailField(max_length=254)
+class _TenantActivityField(serializers.PrimaryKeyRelatedField):
+    """Only this wholesaler's café types; another wholesaler's id looks like it doesn't exist."""
+
+    def get_queryset(self):
+        from .models import CustomerActivity
+
+        return CustomerActivity.objects.for_tenant(self.context["tenant"])
+
+
+class AdminCustomerSerializer(BusinessSerializer):
+    """What the wholesaler can set on a café (approval goes through approve/reject)."""
+
+    reference_code = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    activity = _TenantActivityField(required=False, allow_null=True)
+
+    def validate_reference_code(self, value):
+        return value.strip()
+
+
+class AddCustomerSerializer(AdminCustomerSerializer):
+    contact_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    contact_email = serializers.EmailField(max_length=254, required=False, allow_blank=True)
+    send_invite = serializers.BooleanField(default=True)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if attrs["send_invite"] and not attrs.get("contact_email"):
+            raise serializers.ValidationError(
+                {"contact_email": "Enter the email to send the invitation to."}
+            )
+        return attrs
+
+
+class SendResetSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+
+class OrderingHoldSerializer(serializers.Serializer):
+    paused = serializers.BooleanField()
+    note = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
+
+
+class ActivitySerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=60)
+
+
+class InviteContactSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+    full_name = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
 
 
 class InviteStaffSerializer(serializers.Serializer):

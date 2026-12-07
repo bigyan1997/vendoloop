@@ -2,6 +2,101 @@
 
 Newest first. Each entry says what was decided and why, so we don't argue the same thing twice.
 
+## 07/12/2026
+
+**Staff can "view as customer" to see the site as a customer does and order for them.** It's a
+one-hour pass tied to the staff member (not a login as the customer). *Why:* customers phone
+or text orders in, and staff should see exactly the prices and products that customer gets,
+without ever knowing their password. Recorded in the audit log, and orders will record who
+placed them (customer, or the staff member's name). The customer's order email stays the same.
+Same rules as the customer: no cutoff bypass. Sales reps get it in phase 4.
+
+**Customers never need two-factor; wholesaler owners and staff always do.** (Already how it
+works; confirmed.)
+
+**Passwords: nobody but the person ever knows them.** Customers choose their own (sign-up, or
+the link in an invitation). Forgotten passwords: customers can reset it themselves *and* the
+wholesaler can click "Send password reset link" on the customer's page when someone phones.
+We don't email passwords or let staff set them. *Why:* an emailed password stays readable in
+an inbox, and if staff knew passwords nobody could prove who placed an order.
+
+**Adding a customer emails the invitation by default, with a checkbox to skip it** and invite
+later.
+
+**Orders, agreed ahead of the orders plan:**
+- Every order records who placed it: the customer's person, or the staff member's name when
+  the team orders for them.
+- The admin can "view as" a customer from the customer list (a banner says so) and order on
+  their behalf. It is not a login as the customer: the staff member keeps their own identity,
+  every action is stamped and audit-logged, and they can't touch the customer's password,
+  two-factor or devices. Sales reps get this too once the sales module exists.
+- **Cutoffs apply to staff exactly as to customers.** No override.
+- The customer gets the normal order email, with no mention of who placed it.
+
+**New dependency: `qrcode` (8.2, BSD, pure Python, no sub-dependencies)** for the two-factor
+setup QR code. *Why:* scanning is how most people add an authenticator account. It's drawn on
+our server as an SVG image, so the secret is never sent to an outside QR service, and shown in
+an `<img>` (a `data:` image can't run scripts; the CSP already allows `data:` images).
+
+**Say "customer", not "café", on screen.** Wholesalers also sell to restaurants, hotels and
+caterers. Code and URLs keep `cafe` for now; only the words people read changed.
+
+**Customer details agreed:** reference code optional but unique per wholesaler (ignoring case);
+customer types are each wholesaler's own list; "ordering paused" lets the customer still sign in
+and browse but not order, enforced by `accounts.services.ensure_can_place_orders` (the orders
+module must call it).
+
+**Privacy groups restrict only the products you mark.** Unmarked products are seen by everyone;
+a marked product only by customers in one of its groups. *Why:* the safe default for a
+wholesaler starting out is "everyone sees everything", with exceptions opt-in.
+
+**Customer and product exports are made in the browser** from the rows on screen. *Why:* the
+data is already there, the export matches the filters exactly, and no new endpoint is needed.
+The product export uses the import columns so it can round-trip.
+
+**The full wholesaler admin before orders.** Dashboard, cafés, catalogue, team, settings and
+account screens are built on the APIs that already exist; orders and standing orders are left
+out until those modules are built (each gets its own plan). *Why:* a wholesaler can now set
+up everything a café needs to order without the Django admin.
+
+**Removing a team member switches the membership off; it isn't deleted.** *Why:* audit history
+keeps pointing at the right person, the person keeps their login for other wholesalers, and
+inviting them back simply switches it on again.
+
+**Staff can see settings but only the owner changes them** (team, default cutoff, brand
+colour). The screens show this, and the API enforces it. *Why:* these change things for every
+café at once.
+
+**The brand colour screen warns, but doesn't block, when white text on the colour is below
+4.5:1 contrast.** *Why:* it's the wholesaler's brand; we explain the problem instead of
+refusing their colour.
+
+**Pricing rules (agreed before building).**
+- **First match wins, nothing stacks:** a café's own price, then its price list (biggest
+  quantity break reached), then its group discount, then the base price.
+- **Price lists hold fixed prices only**, not "% off". Groups are the % tool.
+- **A café's own price is flat:** no quantity breaks.
+- **Order quantities are whole numbers** (3 × "Case of 6"), so `min_qty` is too.
+- **No start/end dates on prices yet** (e.g. a summer special). Later, if wholesalers ask.
+- **Archived lists are ignored:** cafés on one fall back to their group, then the base price.
+
+**Which list and group a café is on lives in `pricing` (`CustomerPricing`), not as columns on
+`accounts.Customer`.** *Why:* the module rule says apps don't write each other's models; this
+keeps everything about prices in one module.
+
+**No price cache until Redis.** The project brief asks for a Redis cache of `get_price()`; Redis comes
+with standing orders. A price is 3 small indexed queries, and the café catalogue prices every
+product in 3 queries in total, so it isn't needed yet. `TODO(standing)` marks the spot.
+
+**CSV file reading moved to `common/csv_files.py`.** Products and price lists share the same
+safety rules (size, encoding, formula cells) instead of two copies that could drift apart.
+
+**The wholesaler admin starts with pricing.** `/admin` has a charcoal sidebar with the
+wholesaler's own logo (white-label), and lists only screens that exist. Owners and staff who
+haven't turned on two-factor sign-in are taken to set it up first, since the API refuses admin
+calls without it. The setup screen shows the key to type in and an "open in app" link;
+**a QR code needs a small library, to be agreed** (`TODO(phase1)`).
+
 ## 06/12/2026
 
 **First screens before pricing, with react-router.** The café sign-in and catalogue were

@@ -1,7 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router'
+import AdminApp from '../admin/AdminApp'
 import { accessFor, useAuth } from '../shared/auth'
+import AcceptInvitePage from './AcceptInvitePage'
 import CataloguePage from './CataloguePage'
 import LoginPage from './LoginPage'
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './PasswordPages'
 import StatusPage from './StatusPage'
 
 // A wholesaler's site (e.g. bakehouse.localhost:5174). The server enforces every rule;
@@ -13,8 +16,12 @@ export default function PortalApp() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/accept-invite" element={<AcceptInvitePage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/" element={<SignedIn />} />
-      {/* TODO(phase1): /admin for the wholesaler's team. */}
+      <Route path="/admin/*" element={<AdminOnly />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
@@ -24,8 +31,18 @@ function SignedIn() {
   const { status, me } = useAuth()
   if (status !== 'signedIn') return <Navigate to="/login" replace />
   const access = accessFor(me)
-  if (access === 'cafe') return <CataloguePage />
+  if (access === 'cafe' || access === 'viewAs') return <CataloguePage />
+  if (access === 'admin') return <Navigate to="/admin" replace />
   return <StatusPage kind={access} />
+}
+
+// The wholesaler's team only. Everyone else goes back to their own home page.
+// While viewing as a customer, the admin is closed: Exit (in the banner) goes back to it.
+function AdminOnly() {
+  const { status, me } = useAuth()
+  if (status !== 'signedIn') return <Navigate to="/login" replace />
+  if (accessFor(me) !== 'admin') return <Navigate to="/" replace />
+  return <AdminApp />
 }
 
 export function FullPageMessage({ children }) {

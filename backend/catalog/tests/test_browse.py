@@ -43,6 +43,8 @@ def test_approved_cafe_sees_orderable_products_by_category(client, tenant):
                             "unit": "each",
                             "pack_size": "1.000",
                             "gst_applicable": False,
+                            "price": "6.50",
+                            "breaks": [],
                         }
                     ],
                 }
@@ -87,3 +89,35 @@ def test_cafes_not_approved_see_nothing(client, tenant, status):
     VariantFactory(product__category__tenant=tenant)
     response = cafe_api(client, tenant, status=status).get(BROWSE)
     assert response.status_code == 403
+
+
+class TestPrices:
+    """Each café sees its own price (worked out by pricing.get_price) and nothing else."""
+
+    def test_cafe_sees_its_price_list_price_and_cheaper_breaks(self, client, tenant):
+        from decimal import Decimal
+
+        from accounts.tests.factories import TEST_PASSWORD, CafeMembershipFactory
+        from accounts.tests.helpers import login
+        from catalog.tests.helpers import Api
+        from pricing.tests.factories import (
+            CustomerPricingFactory,
+            PriceListFactory,
+            PriceListItemFactory,
+        )
+
+        variant = VariantFactory(product__category__tenant=tenant, base_price=Decimal("6.50"))
+        price_list = PriceListFactory(tenant=tenant)
+        PriceListItemFactory(price_list=price_list, variant=variant, min_qty=1, price="4.50")
+        PriceListItemFactory(price_list=price_list, variant=variant, min_qty=10, price="4.10")
+        cafe = CafeMembershipFactory(customer__tenant=tenant)
+        CustomerPricingFactory(customer=cafe.customer, price_list=price_list)
+        access = login(client, tenant, cafe.user.email, TEST_PASSWORD).json()["access"]
+
+        mine = Api(client, tenant, access).get(BROWSE).json()[0]["products"][0]["variants"][0]
+        assert mine["price"] == "4.50"
+        assert mine["breaks"] == [{"min_qty": 10, "price": "4.10"}]
+
+        # Another café at the same wholesaler, on no list, sees the base price.
+        theirs = cafe_api(client, tenant).get(BROWSE).json()[0]["products"][0]["variants"][0]
+        assert (theirs["price"], theirs["breaks"]) == ("6.50", [])

@@ -55,6 +55,35 @@ def request_reset(request, *, email: str) -> None:
     emails.password_reset(user, link)
 
 
+class NotACustomerContact(DomainError):
+    code = "not_a_contact"
+    default_message = "That email isn't one of this customer's logins."
+
+
+def send_reset_for_customer_contact(request, customer, *, email: str) -> None:
+    """The wholesaler sends a reset link to someone who orders for one of its customers (they
+    phoned in). The team never sees or sets the password; the person chooses it."""
+    from .models import Membership
+
+    membership = (
+        Membership.objects.for_tenant(customer.tenant)
+        .filter(customer=customer, is_active=True, user__email=normalise_email(email))
+        .select_related("user")
+        .first()
+    )
+    if membership is None or not membership.user.is_active:
+        raise NotACustomerContact()
+    user = membership.user
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    link = tenant_url(customer.tenant, f"/reset-password#uid={uid}&token={token}")
+    audit.record(
+        "password.reset_sent_by_admin", tenant=customer.tenant, actor=request.user,
+        target=customer, request=request, email=user.email,
+    )  # fmt: skip
+    emails.password_reset(user, link)
+
+
 def _user_from_uid(uid: str) -> User | None:
     try:
         pk = int(force_str(urlsafe_base64_decode(uid)))

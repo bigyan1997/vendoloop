@@ -13,6 +13,20 @@ export function setAccessToken(token) {
   accessToken = token
 }
 
+// "View as customer" (staff only): a short-lived pass sent as X-View-As. Kept per browser tab
+// (sessionStorage) so a reload keeps the view. On its own it's useless: the server only
+// accepts it together with the same staff member's login, and it expires in an hour.
+const VIEW_AS_KEY = 'vl_view_as'
+
+export function viewAsToken() {
+  return sessionStorage.getItem(VIEW_AS_KEY)
+}
+
+export function setViewAs(token) {
+  if (token) sessionStorage.setItem(VIEW_AS_KEY, token)
+  else sessionStorage.removeItem(VIEW_AS_KEY)
+}
+
 // An API error with the server's message (`detail`), its `code`, and per-field errors.
 export class ApiError extends Error {
   constructor(status, data) {
@@ -34,12 +48,16 @@ export class ApiError extends Error {
 
 async function send(method, path, body) {
   const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // A file upload (FormData) sets its own Content-Type with the multipart boundary.
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  const viewAs = viewAsToken()
+  if (viewAs) headers['X-View-As'] = viewAs
   return fetch(`/api/v1/${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || isForm ? body : JSON.stringify(body),
     credentials: 'same-origin',
   })
 }
@@ -82,3 +100,26 @@ export async function api(method, path, body) {
 
 export const apiGet = (path) => api('GET', path)
 export const apiPost = (path, body) => api('POST', path, body)
+export const apiPatch = (path, body) => api('PATCH', path, body)
+export const apiPut = (path, body) => api('PUT', path, body)
+export const apiDelete = (path) => api('DELETE', path)
+
+// Uploads one file as form field "file" (CSV imports).
+export function apiUpload(path, file) {
+  const form = new FormData()
+  form.append('file', file)
+  return api('POST', path, form)
+}
+
+// Downloads a file the API sends back (e.g. a CSV template) with the signed-in token.
+export async function apiDownload(path, filename) {
+  let response = await send('GET', path)
+  if (response.status === 401 && accessToken && (await refreshSession())) {
+    response = await send('GET', path)
+  }
+  if (!response.ok) throw new ApiError(response.status, null)
+  const url = URL.createObjectURL(await response.blob())
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename })
+  link.click()
+  URL.revokeObjectURL(url)
+}

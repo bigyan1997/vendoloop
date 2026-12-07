@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { apiGet, apiPost, refreshSession, setAccessToken } from './api'
+import { apiGet, apiPost, refreshSession, setAccessToken, setViewAs, viewAsToken } from './api'
 
 // Who is signed in on this wholesaler's site.
 // status: 'loading' (checking the refresh cookie), 'signedOut', or 'signedIn' (with `me`).
@@ -10,6 +10,7 @@ export function AuthProvider({ children }) {
 
   const loadMe = useCallback(async () => {
     const me = await apiGet('accounts/me')
+    if (!me.viewing_as && viewAsToken()) setViewAs(null) // expired or ended: forget it
     setState({ status: 'signedIn', me })
     return me
   }, [])
@@ -53,18 +54,27 @@ export function AuthProvider({ children }) {
     setState({ status: 'signedIn', me })
   }
 
+  // For other pages that sign people in (accepting an invitation, changing a password):
+  // pass the API's answer. Returns {twoFactor: true, challenge} if a code is still needed.
+  const applySignIn = useCallback((data) => {
+    if (data.two_factor_required) return { twoFactor: true, challenge: data.challenge }
+    finish(data)
+    return { twoFactor: false }
+  }, [])
+
   const signOut = useCallback(async () => {
     try {
       await apiPost('accounts/logout')
     } finally {
       setAccessToken(null)
+      setViewAs(null)
       setState({ status: 'signedOut', me: null })
     }
   }, [])
 
   const value = useMemo(
-    () => ({ ...state, signIn, verifyCode, signOut, reload: loadMe }),
-    [state, signIn, verifyCode, signOut, loadMe],
+    () => ({ ...state, signIn, verifyCode, signOut, applySignIn, reload: loadMe }),
+    [state, signIn, verifyCode, signOut, applySignIn, loadMe],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
@@ -79,9 +89,16 @@ export function useAuth() {
 export function accessFor(me) {
   const membership = me?.membership
   if (!membership) return 'noAccount'
+  if (me.viewing_as) return 'viewAs'
   if (membership.role === 'tenant_owner' || membership.role === 'tenant_staff') return 'admin'
   const status = membership.customer?.status
   if (status === 'approved') return 'cafe'
   if (status === 'rejected') return 'rejected'
   return 'pending'
+}
+
+// The wholesaler's owner (can change settings and the team); staff can do everything else.
+// eslint-disable-next-line react/only-export-components
+export function isOwner(me) {
+  return me?.membership?.role === 'tenant_owner'
 }

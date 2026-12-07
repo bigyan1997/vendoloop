@@ -31,6 +31,14 @@ class Api:
             url, data, content_type="application/json", HTTP_HOST=host(self.tenant), **self.headers
         )
 
+    def put(self, url, data):
+        return self.client.put(
+            url, data, content_type="application/json", HTTP_HOST=host(self.tenant), **self.headers
+        )
+
+    def delete(self, url):
+        return self.client.delete(url, HTTP_HOST=host(self.tenant), **self.headers)
+
 
 def staff_api(client, tenant, role=Role.TENANT_STAFF) -> Api:
     staff = StaffMembershipFactory(tenant=tenant, role=role)

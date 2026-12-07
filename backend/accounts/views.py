@@ -20,17 +20,21 @@ from . import (
     google_auth,
     invitations,
     passwords,
+    selectors,
     services,
     sessions,
     two_factor,
+    view_as,
 )
 from .bot_protection import is_honeypot_filled, verify_turnstile
-from .models import Customer, Invitation, LoginSession
+from .models import Invitation, LoginSession
 from .permissions import IsTenantAdmin, IsTenantOwner
 from .selectors import current_membership, get_membership
 from .serializers import (
     AcceptInvitationSerializer,
+    ActivitySerializer,
     AddCustomerSerializer,
+    AdminCustomerSerializer,
     BusinessSerializer,
     ChallengeSerializer,
     CodeSerializer,
@@ -38,15 +42,19 @@ from .serializers import (
     DisableTwoFactorSerializer,
     EmailOnlySerializer,
     InvitationSerializer,
+    InviteContactSerializer,
     InviteStaffSerializer,
     LoginSerializer,
+    OrderingHoldSerializer,
     PasswordChangeSerializer,
     ResetConfirmSerializer,
+    SendResetSerializer,
     SignupSerializer,
     TokenSerializer,
     me_data,
 )
 from .throttling import (
+    AdminResetUserThrottle,
     ApplyUserThrottle,
     GoogleIPThrottle,
     InviteIPThrottle,
@@ -178,7 +186,7 @@ def logout_view(request):
 
 @api_view(["GET"])
 def me_view(request):
-    return Response(me_data(request.user, current_membership(request)))
+    return Response(me_data(request.user, current_membership(request), view_as.current(request)))
 
 
 # --- Café signup and email confirmation --------------------------------------------------------
@@ -244,17 +252,12 @@ def apply_view(request):
 
 # --- Approval queue (wholesaler owners and staff) ----------------------------------------------
 
-VISIBLE_STATUSES = [Customer.Status.PENDING, Customer.Status.APPROVED, Customer.Status.REJECTED]
+VISIBLE_STATUSES = selectors.VISIBLE_STATUSES
 
 
 def _tenant_customers(request):
     # Only this wholesaler's cafés, and never ones still confirming their email.
-    return (
-        Customer.objects.for_tenant(request.tenant)
-        .filter(status__in=VISIBLE_STATUSES)
-        .select_related("decided_by")
-        .prefetch_related("memberships__user")
-    )
+    return selectors.customers_for_admin(request.tenant)
 
 
 @api_view(["GET", "POST"])
@@ -272,11 +275,146 @@ def customer_list_view(request):
     return Response(CustomerAdminSerializer(customers, many=True).data)
 
 
-@api_view(["GET"])
+@api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated, IsTenantAdmin])
 def customer_detail_view(request, pk):
+    """PATCH corrects details: business_name, abn, phone, street, suburb, state, postcode,
+    reference_code, activity. Approval goes through approve/reject, never here."""
     customer = get_object_or_404(_tenant_customers(request), pk=pk)
+    if request.method == "PATCH":
+        serializer = AdminCustomerSerializer(
+            data=request.data, partial=True, context={"tenant": request.tenant}
+        )
+        serializer.is_valid(raise_exception=True)
+        services.update_customer_details(request, customer, serializer.validated_data)
+        customer = _tenant_customers(request).get(pk=pk)  # fresh, with last sign-in
     return Response(CustomerAdminSerializer(customer).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def customer_ordering_hold_view(request, pk):
+    """{"paused": true, "note": "Overdue invoices"} puts ordering on hold; paused false resumes."""
+    customer = get_object_or_404(_tenant_customers(request), pk=pk)
+    serializer = OrderingHoldSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    services.set_ordering_hold(request, customer, **serializer.validated_data)
+    return Response(CustomerAdminSerializer(_tenant_customers(request).get(pk=pk)).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+@throttle_classes([AdminResetUserThrottle])
+def customer_send_reset_view(request, pk):
+    """Email a password reset link to one of this customer's logins: {"email": ...}."""
+    customer = get_object_or_404(_tenant_customers(request), pk=pk)
+    serializer = SendResetSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    passwords.send_reset_for_customer_contact(request, customer, **serializer.validated_data)
+    return Response({"detail": "Reset link sent. It works once and expires in 1 hour."})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def customer_view_as_view(request, pk):
+    """Start viewing the ordering site as this customer. Returns the pass for X-View-As."""
+    customer = get_object_or_404(_tenant_customers(request), pk=pk)
+    token, session = view_as.start(request, customer)
+    return Response(
+        {
+            "token": token,
+            "expires_at": session.expires_at,
+            "customer": {"id": customer.id, "business_name": customer.business_name},
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def view_as_end_view(request):
+    """Exit: ends the view-as pass sent in X-View-As (if any)."""
+    view_as.end(request)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def customer_invite_view(request, pk):
+    """Invite another person to order for this café: {"email": ..., "full_name": ...}."""
+    customer = get_object_or_404(_tenant_customers(request), pk=pk)
+    serializer = InviteContactSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    invitation = invitations.invite_cafe_contact(request, customer, **serializer.validated_data)
+    return Response(InvitationSerializer(invitation).data, status=status.HTTP_201_CREATED)
+
+
+# --- Café types (the wholesaler's own list) -----------------------------------------------------
+
+
+def _activity_data(activity) -> dict:
+    return {
+        "id": activity.pk,
+        "name": activity.name,
+        "customer_count": getattr(activity, "customer_count", 0),
+    }
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def activity_list_view(request):
+    if request.method == "POST":
+        serializer = ActivitySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        activity = services.create_activity(request, request.tenant, **serializer.validated_data)
+        return Response(_activity_data(activity), status=status.HTTP_201_CREATED)
+    activities = selectors.activities_for_admin(request.tenant)
+    return Response([_activity_data(a) for a in activities])
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def activity_detail_view(request, pk):
+    activity = get_object_or_404(selectors.activities_for_admin(request.tenant), pk=pk)
+    if request.method == "DELETE":
+        services.delete_activity(request, activity)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = ActivitySerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    services.rename_activity(request, activity, **serializer.validated_data)
+    return Response(_activity_data(selectors.activities_for_admin(request.tenant).get(pk=pk)))
+
+
+# --- Team (owners and staff) ------------------------------------------------------------------
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def team_list_view(request):
+    """Everyone who can use the admin. Staff can see it; only the owner can change it."""
+    me = request.user.pk
+    return Response(
+        [
+            {
+                "id": m.pk,
+                "full_name": m.user.full_name,
+                "email": m.user.email,
+                "role": m.role,
+                "two_factor": two_factor.is_enabled(m.user),
+                "is_you": m.user_id == me,
+                "since": m.created_at,
+            }
+            for m in selectors.team_members(request.tenant)
+        ]
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsTenantOwner])
+def team_remove_view(request, pk):
+    membership = get_object_or_404(selectors.team_members(request.tenant), pk=pk)
+    services.remove_team_member(request, membership)
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["POST"])
@@ -377,7 +515,7 @@ def google_complete_view(request):
 
 def _add_customer(request):
     """The wholesaler adds a café directly (approved) and emails its contact an invite."""
-    serializer = AddCustomerSerializer(data=request.data)
+    serializer = AddCustomerSerializer(data=request.data, context={"tenant": request.tenant})
     serializer.is_valid(raise_exception=True)
     customer = invitations.add_customer_and_invite(request, **serializer.validated_data)
     return Response(CustomerAdminSerializer(customer).data, status=status.HTTP_201_CREATED)
@@ -560,7 +698,9 @@ def two_factor_setup_view(request):
     """Step 1: a new secret. The page shows it as a QR code (otpauth_uri) and as text."""
     _require_app_header(request)
     secret, uri = two_factor.start_setup(request.user)
-    return Response({"secret": secret, "otpauth_uri": uri})
+    return Response(
+        {"secret": secret, "otpauth_uri": uri, "qr_code": two_factor.qr_code_data_uri(uri)}
+    )
 
 
 @api_view(["POST"])

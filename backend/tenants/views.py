@@ -6,8 +6,8 @@ from rest_framework.response import Response
 from accounts.permissions import IsTenantAdmin, IsTenantOwner
 
 from . import services
-from .selectors import tenant_config
-from .serializers import OrderingSettingsSerializer
+from .selectors import admin_overview, tenant_config
+from .serializers import BrandingSerializer, OrderingSettingsSerializer
 
 
 @api_view(["GET"])
@@ -38,3 +38,22 @@ def ordering_settings_view(request):
         serializer.is_valid(raise_exception=True)
         tenant = services.update_ordering_settings(request, tenant, serializer.validated_data)
     return Response(OrderingSettingsSerializer(tenant).data)
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated, _ReadAdminWriteOwner])
+def branding_view(request):
+    """{"brand_color": "#2F6B3A"} or "" for Vendoloop orange. Shown in the café portal."""
+    tenant = request.tenant
+    if request.method == "PATCH":
+        serializer = BrandingSerializer(tenant, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        tenant = services.update_branding(request, tenant, serializer.validated_data)
+    return Response(BrandingSerializer(tenant).data)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, IsTenantAdmin])
+def overview_view(request):
+    """For the admin dashboard: what needs attention and how much of the plan is used."""
+    return Response(admin_overview(request.tenant))

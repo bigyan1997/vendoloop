@@ -3,12 +3,12 @@
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 
 from common.time import sydney_datetime
 from tenants.models import Tenant
 
-from .models import Category, Product, Supplier, Variant
+from .models import Category, PrivacyGroup, Product, Supplier, Variant
 
 # --- Cutoffs --------------------------------------------------------------------------------
 
@@ -59,7 +59,7 @@ def products_for_admin(
         Product.objects.for_tenant(tenant)
         .filter(archived_at__isnull=not archived)
         .select_related("category", "supplier")
-        .prefetch_related("variants")
+        .prefetch_related("variants", "privacy_groups")
     )
     if category_id:
         products = products.filter(category_id=category_id)
@@ -75,7 +75,38 @@ def any_product(tenant: Tenant) -> QuerySet[Product]:
     return (
         Product.objects.for_tenant(tenant)
         .select_related("category", "supplier")
-        .prefetch_related("variants")
+        .prefetch_related("variants", "privacy_groups")
+    )
+
+
+def product_counts(tenant: Tenant) -> dict:
+    """For the dashboard: {"showing": n, "hidden": n, "archived": n}."""
+    counts = Product.objects.for_tenant(tenant).aggregate(
+        showing=Count("pk", filter=Q(archived_at__isnull=True, is_active=True)),
+        hidden=Count("pk", filter=Q(archived_at__isnull=True, is_active=False)),
+        archived=Count("pk", filter=Q(archived_at__isnull=False)),
+    )
+    return counts
+
+
+def privacy_groups_for_admin(tenant: Tenant) -> QuerySet[PrivacyGroup]:
+    """With how many live products are restricted to each, and which cafés are in it."""
+    return (
+        PrivacyGroup.objects.for_tenant(tenant)
+        .annotate(
+            product_count=Count(
+                "products", filter=Q(products__archived_at__isnull=True), distinct=True
+            )
+        )
+        .prefetch_related("customers")
+    )
+
+
+def privacy_group_ids_for(customer) -> list[int]:
+    return list(
+        PrivacyGroup.objects.for_tenant(customer.tenant)
+        .filter(customers=customer)
+        .values_list("pk", flat=True)
     )
 
 
@@ -91,21 +122,26 @@ def live_product_count(tenant: Tenant) -> int:
 # --- Cafés ----------------------------------------------------------------------------------
 
 
-def orderable_variants(tenant: Tenant) -> QuerySet[Variant]:
-    """Variants a café may order right now: the variant, its product and its category are
-    all switched on, and nothing is archived. Orders must check against this too."""
+def orderable_variants(tenant: Tenant, customer) -> QuerySet[Variant]:
+    """Variants this café may order right now: the variant, its product and its category are
+    all switched on, nothing is archived, and the product isn't restricted to privacy groups
+    the café isn't in. Orders must check against this too."""
+    visible = Product.objects.for_tenant(tenant).filter(
+        Q(privacy_groups__isnull=True) | Q(privacy_groups__customers=customer)
+    )
     return Variant.objects.for_tenant(tenant).filter(
         is_active=True,
         archived_at__isnull=True,
         product__is_active=True,
         product__archived_at__isnull=True,
         product__category__is_active=True,
+        product__in=visible,
     )
 
 
-def browse(tenant: Tenant) -> QuerySet[Category]:
-    """Active categories with their orderable products and variants, for the café portal."""
-    variants = orderable_variants(tenant)
+def browse(tenant: Tenant, customer) -> QuerySet[Category]:
+    """Active categories with the products and variants this café can order."""
+    variants = orderable_variants(tenant, customer)
     products = (
         Product.objects.for_tenant(tenant)
         .filter(variants__in=variants)

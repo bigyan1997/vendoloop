@@ -97,6 +97,23 @@ class AustralianState(models.TextChoices):
     NT = "NT", "Northern Territory"
 
 
+class CustomerActivity(TenantModel):
+    """A type of business the wholesaler sells to, e.g. Café, Restaurant, Hotel, Coffee cart.
+    Each wholesaler makes their own list; a café has at most one."""
+
+    name = models.CharField(max_length=60)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "customer activities"
+        constraints = [
+            models.UniqueConstraint("tenant", Lower("name"), name="customer_activity_name_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Customer(TenantModel):
     """A café or restaurant that buys from one wholesaler."""
 
@@ -124,12 +141,49 @@ class Customer(TenantModel):
         blank=True,
         related_name="+",
     )
+    reference_code = models.CharField(
+        max_length=30,
+        blank=True,
+        help_text="The wholesaler's own account code, e.g. from their accounting system.",
+    )
+    activity = models.ForeignKey(
+        CustomerActivity,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="customers",
+    )
+    ordering_paused = models.BooleanField(
+        default=False,
+        help_text="On hold: the café can still sign in and browse, but can't place orders.",
+    )
+    ordering_paused_note = models.CharField(
+        max_length=300, blank=True, help_text="Why it's on hold. Only the wholesaler sees this."
+    )
+    # Who paused it (or last changed the note) and when. Cleared on resume.
+    ordering_paused_at = models.DateTimeField(null=True, blank=True)
+    ordering_paused_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
 
-    # TODO(phase1): price list (pricing), payment terms and minimum order (orders).
+    # TODO(orders): payment terms and minimum order.
 
     class Meta:
         ordering = ["business_name"]
         indexes = [models.Index(fields=["tenant", "status"])]
+        constraints = [
+            # Optional, but two cafés of one wholesaler can't share a code.
+            models.UniqueConstraint(
+                "tenant",
+                Lower("reference_code"),
+                condition=~models.Q(reference_code=""),
+                name="customer_reference_code_unique",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.business_name
@@ -311,3 +365,24 @@ class AuditEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.created_at:%d/%m/%Y %H:%M} {self.action}"
+
+
+class ViewAsSession(TenantModel):
+    """A staff member seeing the ordering site as one customer ("view as customer"), e.g. to
+    order for them when they phone. It is not a login as the customer: the staff member stays
+    signed in as themselves, and the pass only works together with their own login, for one
+    customer, for a short time. Ordering endpoints record the staff member as "placed by"."""
+
+    staff = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="view_as_sessions"
+    )
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name="+")
+    token_hash = models.CharField(max_length=64, unique=True)  # sha256; the token isn't stored
+    expires_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.staff} as {self.customer}"

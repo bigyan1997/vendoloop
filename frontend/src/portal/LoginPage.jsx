@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { ApiError } from '../shared/api'
 import { useAuth } from '../shared/auth'
 import Alert from '../shared/components/Alert'
@@ -87,12 +87,18 @@ function PasswordStep({ onChallenge }) {
           Sign in
         </Button>
       </form>
-      {/* TODO(phase1): "Forgot password?" and "Apply for a trade account" pages. */}
+      <p className="mt-5 text-center text-sm">
+        <Link to="/forgot-password" className="inline-flex min-h-11 items-center font-bold text-primary hover:underline">
+          Forgot your password?
+        </Link>
+      </p>
+      {/* TODO(phase2): "Apply for a trade account" page (with the wholesaler landing page). */}
     </AuthLayout>
   )
 }
 
-function CodeStep({ challenge, onRestart }) {
+// Also used after accepting an invitation, when the person already has two-factor on.
+export function CodeStep({ challenge, onRestart }) {
   const { verifyCode } = useAuth()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)

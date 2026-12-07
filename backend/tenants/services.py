@@ -36,3 +36,23 @@ def update_ordering_settings(request, tenant: Tenant, data: dict) -> Tenant:
             changes=changes,
         )
     return tenant
+
+
+def update_branding(request, tenant: Tenant, data: dict) -> Tenant:
+    from accounts import audit
+
+    changes = {k: [getattr(tenant, k), v] for k, v in data.items() if getattr(tenant, k) != v}
+    if changes:
+        for field, value in data.items():
+            setattr(tenant, field, value)
+        tenant.full_clean()
+        tenant.save(update_fields=[*data, "updated_at"])
+        audit.record(
+            "tenant.branding.updated",
+            tenant=tenant,
+            actor=request.user,
+            target=tenant,
+            request=request,
+            changes=changes,
+        )
+    return tenant

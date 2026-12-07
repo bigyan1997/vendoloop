@@ -196,6 +196,18 @@ class TestSetup:
         assert two_factor.is_enabled(membership.user)
         assert "Two-factor sign-in was turned on" in mail.outbox[-1].body
 
+    def test_setup_includes_a_qr_code_image_made_on_our_server(self, client):
+        import base64
+
+        membership, access = self._signed_in(client)
+        setup = post(client, membership.tenant, "/api/v1/accounts/2fa/setup", access=access).json()
+        prefix = "data:image/svg+xml;base64,"
+        assert setup["qr_code"].startswith(prefix)
+        svg = base64.b64decode(setup["qr_code"][len(prefix) :]).decode()
+        assert "<svg" in svg and "<path" in svg
+        assert "<script" not in svg
+        assert setup["secret"] not in svg  # it's drawn as squares, not written as text
+
     def test_wrong_first_code_does_not_turn_it_on(self, client):
         membership, access = self._signed_in(client)
         post(client, membership.tenant, "/api/v1/accounts/2fa/setup", access=access)

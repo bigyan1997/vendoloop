@@ -25,8 +25,9 @@ from tenants.entitlements import require_within_limit
 from tenants.models import Tenant
 from tenants.selectors import tenant_url
 
-from . import audit, emails
+from . import audit, emails, selectors
 from .models import ADMIN_ROLES, Customer, Invitation, Membership, Role, User, normalise_email
+from .services import check_reference_code_free
 from .sessions import sign_out_everywhere
 
 INVITE_LIFETIME = timedelta(days=7)
@@ -76,25 +77,32 @@ def _send(invitation: Invitation, token: str) -> None:
 
 
 def _ensure_not_member(tenant, email: str) -> None:
-    if Membership.objects.for_tenant(tenant).filter(user__email=email).exists():
+    # Someone removed from the team (inactive membership) can be invited again.
+    if Membership.objects.for_tenant(tenant).filter(user__email=email, is_active=True).exists():
         raise AlreadyMember()
 
 
-def open_invitations(tenant):
-    return Invitation.objects.for_tenant(tenant).filter(
-        accepted_at=None, revoked_at=None, expires_at__gt=timezone.now()
-    )
+open_invitations = selectors.open_invitations
 
 
 @transaction.atomic
 def add_customer_and_invite(
-    request, *, contact_name: str, contact_email: str, **business
+    request,
+    *,
+    contact_name: str = "",
+    contact_email: str = "",
+    send_invite: bool = True,
+    **business,
 ) -> Customer:
+    """The wholesaler adds a customer (approved straight away). With send_invite, its contact
+    gets an email to set a password; otherwise invite them later from the customer's page."""
     tenant = Tenant.objects.select_for_update().get(pk=request.tenant.pk)
-    email = normalise_email(contact_email)
-    _ensure_not_member(tenant, email)
+    email = normalise_email(contact_email) if send_invite else ""
+    if email:
+        _ensure_not_member(tenant, email)
     approved = Customer.objects.for_tenant(tenant).filter(status=Customer.Status.APPROVED).count()
     require_within_limit(tenant, "customers", approved + 1)
+    check_reference_code_free(tenant, business.get("reference_code", ""))
 
     customer = Customer(
         tenant=tenant,
@@ -105,29 +113,61 @@ def add_customer_and_invite(
     )
     customer.full_clean()
     customer.save()
+    audit.record(
+        "customer.added", tenant=tenant, actor=request.user, target=customer, request=request,
+        invited=bool(email),
+    )  # fmt: skip
+    if email:
+        invitation = Invitation(
+            tenant=tenant,
+            email=email,
+            role=Role.CUSTOMER_USER,
+            customer=customer,
+            full_name=contact_name,
+            invited_by=request.user,
+        )
+        token = _issue(invitation)
+        invitation.save()
+        _send(invitation, token)
+    return customer
+
+
+class CafeNotActive(DomainError):
+    code = "cafe_not_active"
+    default_message = "This customer's application wasn't approved, so no one can be invited to it."
+
+
+@transaction.atomic
+def invite_cafe_contact(request, customer: Customer, *, email: str, full_name: str) -> Invitation:
+    """Another person who orders for an existing café, e.g. its manager. Logins don't count
+    towards any plan limit (only cafés do)."""
+    customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    if customer.status not in (Customer.Status.APPROVED, Customer.Status.PENDING):
+        raise CafeNotActive()
+    tenant = customer.tenant
+    email = normalise_email(email)
+    _ensure_not_member(tenant, email)
+    if open_invitations(tenant).filter(email=email).exists():
+        raise AlreadyMember("This person already has an invitation waiting.")
     invitation = Invitation(
         tenant=tenant,
         email=email,
         role=Role.CUSTOMER_USER,
         customer=customer,
-        full_name=contact_name,
+        full_name=full_name,
         invited_by=request.user,
     )
     token = _issue(invitation)
     invitation.save()
     audit.record(
-        "customer.added", tenant=tenant, actor=request.user, target=customer, request=request
-    )
+        "customer.contact_invited", tenant=tenant, actor=request.user, target=customer,
+        request=request, email=email,
+    )  # fmt: skip
     _send(invitation, token)
-    return customer
+    return invitation
 
 
-def _admin_seats_used(tenant) -> int:
-    members = (
-        Membership.objects.for_tenant(tenant).filter(role__in=ADMIN_ROLES, is_active=True).count()
-    )
-    invited = open_invitations(tenant).filter(role__in=ADMIN_ROLES).count()
-    return members + invited
+_admin_seats_used = selectors.admin_seats_used
 
 
 @transaction.atomic
@@ -245,11 +285,21 @@ def accept(request, *, token: str, password: str = "", full_name: str = "") -> U
     if not user.is_active:
         raise InvitationInvalid("This login has been switched off. Please contact support.")
 
-    if Membership.objects.for_tenant(tenant).filter(user=user).exists():
+    existing = Membership.objects.select_for_update().for_tenant(tenant).filter(user=user).first()
+    if existing is not None and existing.is_active:
         raise AlreadyMember()
-    Membership.objects.create(
-        tenant=tenant, user=user, role=invitation.role, customer=invitation.customer
-    )
+    if existing is not None:
+        # Removed earlier and invited back: switch the old membership on with the new role.
+        existing.role, existing.customer, existing.is_active = (
+            invitation.role,
+            invitation.customer,
+            True,
+        )
+        existing.save(update_fields=["role", "customer", "is_active", "updated_at"])
+    else:
+        Membership.objects.create(
+            tenant=tenant, user=user, role=invitation.role, customer=invitation.customer
+        )
     invitation.accepted_at = timezone.now()
     invitation.save(update_fields=["accepted_at", "updated_at"])
     audit.record(

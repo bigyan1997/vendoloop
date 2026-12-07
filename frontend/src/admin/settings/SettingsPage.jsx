@@ -1,0 +1,222 @@
+import { useState } from 'react'
+import { apiPatch } from '../../shared/api'
+import { isOwner, useAuth } from '../../shared/auth'
+import Alert from '../../shared/components/Alert'
+import Button from '../../shared/components/Button'
+import Field from '../../shared/components/Field'
+import { Loading, PageHeader, Section } from '../../shared/components/ui'
+import { cutoffText } from '../../shared/format'
+import useApi from '../../shared/useApi'
+import { ErrorAlert } from '../pricing/shared'
+
+const VENDOLOOP_ORANGE = '#C2410C'
+
+export default function SettingsPage() {
+  const { me } = useAuth()
+  const owner = isOwner(me)
+  const ordering = useApi('tenant-settings/ordering')
+  const branding = useApi('tenant-settings/branding')
+
+  return (
+    <>
+      <PageHeader eyebrow="Settings" title="Ordering & branding" intro="How ordering works for all your customers, and how your ordering site looks." />
+      <div className="mt-8 flex flex-col gap-6">
+        {!owner && <Alert tone="warning">Only the owner can change these settings. You can see them here.</Alert>}
+
+        <Section
+          title="Default order cutoff"
+          intro="When orders lock for a delivery: quantities can’t change after this, and new products can’t be added. A category or a product can set its own cutoff instead."
+        >
+          {ordering.status === 'loading' && <Loading />}
+          {ordering.status === 'error' && <ErrorAlert error={ordering.error} />}
+          {ordering.status === 'ready' && <CutoffForm key={JSON.stringify(ordering.data)} settings={ordering.data} canEdit={owner} onSaved={ordering.setData} />}
+        </Section>
+
+        <Section title="Brand colour" intro="Replaces Vendoloop orange on buttons and links across your ordering site. Pick a colour dark enough for white text on it to be easy to read.">
+          {branding.status === 'loading' && <Loading />}
+          {branding.status === 'error' && <ErrorAlert error={branding.error} />}
+          {branding.status === 'ready' && <BrandForm key={branding.data.brand_color} settings={branding.data} canEdit={owner} onSaved={branding.setData} />}
+        </Section>
+
+        <Section title="Logo" intro="Uploading your logo is coming soon. For now, your business name is shown instead." />
+      </div>
+    </>
+  )
+}
+
+function CutoffForm({ settings, canEdit, onSaved }) {
+  const [form, setForm] = useState({
+    default_cutoff_days_before: String(settings.default_cutoff_days_before),
+    default_cutoff_time: settings.default_cutoff_time.slice(0, 5),
+  })
+  const [state, setState] = useState({ busy: false, error: null, saved: false })
+  const days = form.default_cutoff_days_before
+
+  async function submit(event) {
+    event.preventDefault()
+    setState({ busy: true, error: null, saved: false })
+    try {
+      onSaved(await apiPatch('tenant-settings/ordering', { ...form, default_cutoff_days_before: Number(days) }))
+    } catch (error) {
+      setState({ busy: false, error, saved: false })
+    }
+  }
+
+  const fields = state.error?.fieldErrors?.() || {}
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      {state.error && !Object.keys(fields).length && <ErrorAlert error={state.error} />}
+      <div className="grid gap-4 sm:max-w-md sm:grid-cols-2">
+        <Field
+          label="Days before delivery"
+          hint="0 to 14. 0 = on the day."
+          type="number"
+          min={0}
+          max={14}
+          inputMode="numeric"
+          disabled={!canEdit}
+          value={days}
+          onChange={(e) => setForm({ ...form, default_cutoff_days_before: e.target.value })}
+          error={fields.default_cutoff_days_before}
+        />
+        <Field
+          label="Time (Sydney)"
+          type="time"
+          disabled={!canEdit}
+          value={form.default_cutoff_time}
+          onChange={(e) => setForm({ ...form, default_cutoff_time: e.target.value })}
+          error={fields.default_cutoff_time}
+        />
+      </div>
+      {days !== '' && form.default_cutoff_time && (
+        <p className="text-[15px] text-body">
+          Orders lock <span className="font-bold text-ink">{cutoffText(Number(days), form.default_cutoff_time)}</span>, e.g. for a Friday delivery at{' '}
+          <span className="font-bold text-ink">{lockExample(Number(days), form.default_cutoff_time)}</span>.
+        </p>
+      )}
+      {canEdit && (
+        <div className="flex justify-end">
+          <Button type="submit" busy={state.busy}>
+            Save cutoff
+          </Button>
+        </div>
+      )}
+    </form>
+  )
+}
+
+function BrandForm({ settings, canEdit, onSaved }) {
+  const [color, setColor] = useState(settings.brand_color || '')
+  const [state, setState] = useState({ busy: false, error: null })
+  const valid = color === '' || /^#[0-9a-fA-F]{6}$/.test(color)
+  const preview = valid && color ? color : VENDOLOOP_ORANGE
+  const lowContrast = contrastWithWhite(preview) < 4.5
+
+  async function save(value) {
+    setState({ busy: true, error: null })
+    try {
+      const saved = await apiPatch('tenant-settings/branding', { brand_color: value })
+      applyBrand(saved.brand_color)
+      onSaved(saved)
+    } catch (error) {
+      setState({ busy: false, error })
+    }
+  }
+
+  const fields = state.error?.fieldErrors?.() || {}
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        save(color)
+      }}
+      noValidate
+      className="flex flex-col gap-5"
+    >
+      {state.error && !Object.keys(fields).length && <ErrorAlert error={state.error} />}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+        <div>
+          <label htmlFor="brand-picker" className="mb-1.5 block text-sm font-bold text-ink">
+            Pick
+          </label>
+          <input
+            id="brand-picker"
+            type="color"
+            disabled={!canEdit}
+            value={preview}
+            onChange={(e) => setColor(e.target.value.toUpperCase())}
+            className="block h-11 w-16 cursor-pointer rounded-[10px] border border-line bg-white p-1 disabled:cursor-not-allowed"
+          />
+        </div>
+        <Field
+          label="Hex code"
+          className="sm:w-48"
+          placeholder={VENDOLOOP_ORANGE}
+          maxLength={7}
+          disabled={!canEdit}
+          value={color}
+          onChange={(e) => setColor(e.target.value.trim())}
+          error={(!valid && 'Use the #RRGGBB format, e.g. #2F6B3A.') || fields.brand_color}
+        />
+      </div>
+
+      {lowContrast && (
+        <Alert tone="warning">
+          White text on this colour is hard to read (contrast {contrastWithWhite(preview).toFixed(1)}:1, aim for 4.5:1 or more). Try a darker shade.
+        </Alert>
+      )}
+
+      <div className="rounded-xl border border-line bg-canvas p-5">
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted">Preview</p>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <span className="inline-flex min-h-11 items-center rounded-[10px] px-5 font-bold text-white" style={{ backgroundColor: preview }}>
+            Add to order
+          </span>
+          <span className="font-bold underline" style={{ color: preview }}>
+            View catalogue
+          </span>
+        </div>
+      </div>
+
+      {canEdit && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {settings.brand_color && (
+            <Button variant="outline" busy={state.busy} onClick={() => save('')}>
+              Use Vendoloop orange
+            </Button>
+          )}
+          <Button type="submit" busy={state.busy} disabled={!valid || color === (settings.brand_color || '')}>
+            Save colour
+          </Button>
+        </div>
+      )}
+    </form>
+  )
+}
+
+// Same rule as the page-load branding in shared/tenant.jsx: only a plain #RRGGBB is written.
+function applyBrand(color) {
+  const root = document.documentElement.style
+  if (/^#[0-9a-fA-F]{6}$/.test(color || '')) root.setProperty('--brand', color)
+  else root.removeProperty('--brand')
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+// "2:00 pm on Thursday" for a Friday delivery.
+function lockExample(days, time) {
+  const day = WEEKDAYS[(((5 - days) % 7) + 7) % 7]
+  const clock = cutoffText(0, time).replace('on the day at ', '')
+  const weeks = days >= 7 ? ` ${Math.floor(days / 7) === 1 ? 'the week' : `${Math.floor(days / 7)} weeks`} before` : ''
+  return days === 0 ? `${clock} on the Friday` : `${clock} on the ${day}${weeks}`
+}
+
+// WCAG contrast ratio of white text on a #RRGGBB background.
+function contrastWithWhite(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return 1.05 / (luminance + 0.05)
+}

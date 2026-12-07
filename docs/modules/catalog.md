@@ -5,7 +5,7 @@
 Each wholesaler's products: suppliers, categories, products and the **variants** cafés actually
 order (sizes and packs, each with its own SKU, price and GST flag). It also decides **which
 cutoff applies** to a variant, and imports products from a CSV file. Prices shown to cafés
-come from the `pricing` module (next step); the catalog holds only the base price.
+come from the `pricing` module; the catalog holds only the base price.
 
 ## Models
 
@@ -24,7 +24,17 @@ off hides all its products from cafés.
 `name`, `description`, `category` (required), `supplier` (optional), `image_url` (Cloudinary
 only), `is_active` (off = hidden from cafés for now), `archived_at` (archived = removed; doesn't
 count toward the plan). Two live products can't share a name (ignoring case), because names
-link CSV rows to products.
+link CSV rows to products. `privacy_groups`: empty = every customer sees it (see below).
+
+### `PrivacyGroup` (who can see restricted products)
+`name` (unique per wholesaler, ignoring case) and `customers` (many-to-many to
+`accounts.Customer`). Agreed rules (07/12/2026):
+- A product with **no** privacy groups is shown to every approved customer.
+- A product with one or more groups is shown **only** to customers in at least one of them.
+- A customer can be in several groups.
+- A group can't be deleted while any product (archived ones too) is restricted to it:
+  `privacy_group_in_use`. Otherwise deleting it would suddenly show those products to everyone.
+- The admin's own screens (price lists, own prices) still list every product.
 
 ### `Variant`
 What a café orders.
@@ -58,14 +68,18 @@ quantities. The admin API shows each variant's effective cutoff and where it com
 
 ## Functions to call
 
-**Selectors (reads):** `cutoff_rule`, `lock_at`, `orderable_variants(tenant)` (what a café may
-order right now: variant, product and category all on, nothing archived; orders must check
-against this), `browse(tenant)`, `live_product_count(tenant)`, and the `*_for_admin` lists.
+**Selectors (reads):** `cutoff_rule`, `lock_at`, `orderable_variants(tenant, customer)` (what
+this customer may order right now: variant, product and category all on, nothing archived, and
+not restricted to privacy groups they're not in; orders must check against this),
+`browse(tenant, customer)`, `live_product_count(tenant)`, `product_counts(tenant)` (shown /
+hidden / archived, for the dashboard), `privacy_groups_for_admin`, `privacy_group_ids_for(customer)`,
+and the `*_for_admin` lists.
 
 **Services (writes):** `create_supplier`, `update_supplier`, `create_category`,
 `update_category`, `create_product(request, tenant, data, variants)`, `update_product`,
 `archive_product`, `restore_product`, `add_variant`, `update_variant`, `archive_variant`,
-`restore_variant`. Each one checks duplicates and the plan limit (when adding or restoring a
+`restore_variant`, `create_privacy_group`, `rename_privacy_group`, `delete_privacy_group`,
+`set_product_privacy_groups`, `set_customer_privacy_groups`. Each one checks duplicates and the plan limit (when adding or restoring a
 product, with the wholesaler row locked so two requests can't both slip under it), and writes an
 audit entry. Updates log `{"field": [old, new]}`, so **every price change is on record**.
 
@@ -91,6 +105,9 @@ wholesaler is refused as "doesn't exist".
 | GET | `import/template` | Admin | CSV template with an example row |
 | POST | `import/preview` | Admin | Multipart `file`. What would change; saves nothing |
 | POST | `import/commit` | Admin | Same file again. Saves all rows, or none (400 with errors) |
+| GET, POST | `privacy-groups` | Admin | `{name}`. Each comes back with `product_count` and `customer_ids` |
+| PATCH, DELETE | `privacy-groups/<id>` | Admin | Rename; delete only when no product uses it |
+| GET, PUT | `customers/<id>/privacy-groups` | Admin | `{"privacy_groups": [1, 4]}`: which groups one customer is in |
 | GET | `browse` | Approved café | Categories → products → variants. Pending/rejected: 403 |
 
 Create a product:
@@ -108,7 +125,8 @@ Create a product:
 ```
 
 `browse` shows cafés only what they need: no supplier, no archived or switched-off items, and
-no price yet (prices come with `pricing`, because a café's price can differ from the base price).
+only **their own** price: each variant has `price` (from `pricing.prices_for`, at quantity 1)
+and `breaks` (cheaper bigger-order prices from their list). Never the base price.
 
 ## CSV import
 

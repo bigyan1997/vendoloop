@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiGet } from '../shared/api'
+import { useAuth } from '../shared/auth'
 import Alert from '../shared/components/Alert'
 import PoweredBy from '../shared/components/PoweredBy'
+import { money, packText } from '../shared/format'
+import { useTenant } from '../shared/tenant'
 import PortalHeader from './PortalHeader'
 
-// Everything this café can order from the wholesaler, grouped by category.
+// Everything this customer can order from the wholesaler, grouped by category.
 export default function CataloguePage() {
   const [state, setState] = useState({ status: 'loading', categories: [] })
   const [search, setSearch] = useState('')
+  const { me } = useAuth()
+  const { tenant } = useTenant()
+  const paused = (me?.viewing_as?.customer ?? me?.membership?.customer)?.ordering_paused
 
   useEffect(() => {
     apiGet('catalog/browse')
@@ -22,6 +28,15 @@ export default function CataloguePage() {
     <div className="flex min-h-dvh flex-col bg-canvas">
       <PortalHeader />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+        {paused && (
+          <div className="mb-6">
+            <Alert tone="warning">
+              {me?.viewing_as
+                ? 'Ordering is paused for this customer, so orders can’t be placed for them either. Resume it on their customer page in the admin.'
+                : `Ordering is paused on your account. You can still see products and prices. Please contact ${tenant?.name || 'your supplier'} to start ordering again.`}
+            </Alert>
+          </div>
+        )}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">Catalogue</p>
@@ -47,13 +62,10 @@ export default function CataloguePage() {
           </div>
         </div>
 
-        {/* TODO(phase1): show this café's prices once pricing.get_price() exists. */}
-        <div className="mt-6">
-          <Alert tone="warning">
-            Prices and ordering are coming next. For now you can browse everything available to
-            you.
-          </Alert>
-        </div>
+        <p className="mt-4 text-sm text-muted">
+          Your prices, ex GST. {/* TODO(orders): add to cart once ordering is built. */}
+          Ordering opens here soon.
+        </p>
 
         {state.status === 'loading' && <p className="mt-10 text-muted">Loading products…</p>}
         {state.status === 'error' && (
@@ -161,27 +173,24 @@ function ProductCard({ product }) {
                 <p className="text-xs text-muted">
                   {packText(variant)} · {variant.sku}
                 </p>
+                {variant.breaks.length > 0 && (
+                  <p className="mt-1 text-xs font-semibold text-primary">
+                    {variant.breaks.map((b) => `${b.min_qty}+ for ${money(b.price)} each`).join(' · ')}
+                  </p>
+                )}
               </div>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${variant.gst_applicable ? 'bg-canvas text-body' : 'bg-tint text-primary'}`}
-              >
-                {variant.gst_applicable ? '+ GST' : 'GST-free'}
-              </span>
+              <div className="shrink-0 text-right">
+                <p className="text-[15px] font-extrabold tabular-nums tracking-[-0.01em] text-ink">
+                  {money(variant.price)}
+                </p>
+                <p className={`text-xs font-bold ${variant.gst_applicable ? 'text-muted' : 'text-primary'}`}>
+                  {variant.gst_applicable ? '+ GST' : 'GST-free'}
+                </p>
+              </div>
             </li>
           ))}
         </ul>
       </div>
     </article>
   )
-}
-
-const MEASURES = new Set(['kg', 'g', 'l', 'ml'])
-
-// "Each", "6 per box", "2.5 kg"
-function packText(variant) {
-  const amount = Number(variant.pack_size)
-  if (MEASURES.has(variant.unit)) return `${amount} ${variant.unit === 'l' ? 'L' : variant.unit}`
-  if (variant.unit === 'each') return amount === 1 ? 'Each' : `${amount} each`
-  if (variant.unit === 'dozen') return amount === 1 ? 'Dozen' : `${amount} dozen`
-  return `${amount} per ${variant.unit}`
 }
