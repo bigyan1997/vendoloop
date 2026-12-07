@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { useAuth } from '../shared/auth'
 import AdminLayout from './AdminLayout'
@@ -16,9 +17,24 @@ import CafesPage from './pricing/CafesPage'
 import GroupsPage from './pricing/GroupsPage'
 import PriceListPage from './pricing/PriceListPage'
 import PriceListsPage from './pricing/PriceListsPage'
+import PagesPage from './pages/PagesPage'
 import AccountPage from './settings/AccountPage'
+import LandingSettingsPage from './settings/LandingSettingsPage'
 import SettingsPage from './settings/SettingsPage'
 import TeamPage from './settings/TeamPage'
+import { Loading } from '../shared/components/ui'
+
+// The page editor brings the rich-text editor library with it, so it's only downloaded
+// when someone opens a page here (customers never load it).
+const PageEditorPage = lazy(() => import('./pages/PageEditorPage'))
+
+function PageEditor() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <PageEditorPage />
+    </Suspense>
+  )
+}
 
 // /admin/* for the wholesaler's owners and staff. The API refuses admin calls until
 // two-factor sign-in is on, so that's the first stop for anyone who hasn't set it up.
@@ -46,6 +62,10 @@ export default function AdminApp() {
         <Route path="pricing/groups" element={<GroupsPage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="landing" element={<LandingSettingsPage />} />
+        <Route path="pages" element={<PagesPage />} />
+        <Route path="pages/new" element={<PageEditor />} />
+        <Route path="pages/:id" element={<PageEditor />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>

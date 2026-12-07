@@ -1,7 +1,9 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .models import Category, PrivacyGroup, Product, Supplier, Variant
 from .selectors import cutoff_rule
+from .services import description_fields
 
 
 class TenantRelatedField(serializers.PrimaryKeyRelatedField):
@@ -84,6 +86,9 @@ class ProductSerializer(serializers.ModelSerializer):
     supplier = TenantRelatedField(Supplier, allow_null=True, required=False)
     privacy_groups = TenantRelatedField(PrivacyGroup, many=True, required=False)
     variants = VariantSerializer(many=True, read_only=True)
+    photo_url = serializers.CharField(read_only=True)
+    # Declared so the strict check runs here, with the plain copy made from it in validate().
+    description_rich = serializers.JSONField(required=False)
 
     class Meta:
         model = Product
@@ -91,9 +96,11 @@ class ProductSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "description",
+            "description_rich",
             "category",
             "supplier",
             "image_url",
+            "photo_url",
             "is_active",
             "archived_at",
             "privacy_groups",
@@ -103,6 +110,20 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def validate_name(self, value):
         return value.strip()
+
+    def validate(self, attrs):
+        """The formatted description wins; plain text (older clients) is turned into one."""
+        attrs = super().validate(attrs)
+        if "description_rich" in attrs or "description" in attrs:
+            try:
+                attrs.update(
+                    description_fields(
+                        rich=attrs.get("description_rich"), text=attrs.get("description")
+                    )
+                )
+            except DjangoValidationError as error:
+                raise serializers.ValidationError({"description_rich": error.messages}) from error
+        return attrs
 
 
 class NewProductSerializer(ProductSerializer):
@@ -170,10 +191,11 @@ class BrowseVariantSerializer(serializers.ModelSerializer):
 
 class BrowseProductSerializer(serializers.ModelSerializer):
     variants = BrowseVariantSerializer(source="orderable", many=True)
+    image_url = serializers.CharField(source="photo_url", read_only=True)
 
     class Meta:
         model = Product
-        fields = ["id", "name", "description", "image_url", "variants"]
+        fields = ["id", "name", "description", "description_rich", "image_url", "variants"]
 
 
 class BrowseCategorySerializer(serializers.ModelSerializer):

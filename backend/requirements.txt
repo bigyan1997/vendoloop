@@ -8,3 +8,4 @@ argon2-cffi==25.1.0
 google-auth==2.63.3
 cryptography==51.0.1
 qrcode==8.2
+pillow==13.0.0

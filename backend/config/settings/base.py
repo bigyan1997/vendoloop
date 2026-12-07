@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "accounts",
     "catalog",
     "pricing",
+    "pages",
 ]
 
 # Our own user model: logs in with email. See accounts/models.py.
@@ -115,6 +116,15 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Uploaded files (logos, cover photos). Saved on this server's disk for now and served under
+# /api/media/, so they ride on the same-host /api forwarding like everything else.
+# Only clean, re-saved images are ever stored here (common/images.py).
+# TODO(phase3): production needs a persistent place before uploads go live: a Railway volume
+# mounted at MEDIA_ROOT, or Cloudinary (a STORAGES["default"] change, no code changes).
+MEDIA_URL = "/api/media/"
+# Where they are saved. Override with MEDIA_ROOT, e.g. a Railway volume mount path.
+MEDIA_ROOT = env.path("MEDIA_ROOT", default=BASE_DIR / "media")
+
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     # Turns DomainError (CutoffPassed, PlanLimitReached, ...) into clean 400/403 JSON.
@@ -145,6 +155,7 @@ THROTTLE_RATES = {
     "catalog_import_user": "30/h",
     "two_factor_user": "20/h",
     "admin_reset_user": "20/h",
+    "image_upload_user": "30/h",
 }
 
 # Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.

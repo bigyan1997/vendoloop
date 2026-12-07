@@ -23,10 +23,12 @@ from django.db.models.functions import Lower
 
 from accounts import audit
 from common import csv_files
+from common.richtext import doc_from_text, plain_text
 from tenants.entitlements import within_limit
 from tenants.models import MAX_CUTOFF_DAYS, Tenant
 
 from .models import Category, Product, Supplier, Unit, Variant, validate_sku
+from .services import description_fields
 
 MAX_ERRORS_SHOWN = 200
 
@@ -192,8 +194,13 @@ def _check_row(cells: dict, has: set, errors: list) -> Row:
             if "supplier" in has
             else None
         ),
+        # Tidied the same way the app stores it, so an unchanged description compares equal.
         description=(
-            _text(cells, "description", errors, number, max_length=2000, required=False)
+            plain_text(
+                doc_from_text(
+                    _text(cells, "description", errors, number, max_length=2000, required=False)
+                )
+            )
             if "description" in has
             else None
         ),
@@ -391,9 +398,6 @@ def commit(request, tenant: Tenant, upload) -> dict:
                         tenant=tenant, name=row.supplier
                     )
             product_data["supplier"] = supplier
-        if row.description is not None:
-            product_data["description"] = row.description
-
         if row.existing is not None:
             product = by_id.get(row.existing.product_id, row.existing.product)
         else:
@@ -402,6 +406,12 @@ def commit(request, tenant: Tenant, upload) -> dict:
                 .filter(archived_at__isnull=True, name__iexact=row.product)
                 .first()
             )
+        # A new description from the file replaces the formatted one, but only when the words
+        # really changed: importing an unchanged export keeps bold, lists and links.
+        if row.description is not None and (
+            product is None or product.description != row.description
+        ):
+            product_data.update(description_fields(text=row.description))
         if product is None:
             product = Product.objects.create(tenant=tenant, **product_data)
         elif product.pk not in by_id and any(

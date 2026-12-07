@@ -39,3 +39,9 @@ def _fake_range(prefix):
     return (
         f"{digest[5:]}:42\r\n" if digest[:5] == prefix else "0000000000000000000000000000000000A:0"
     )
+
+
+@pytest.fixture(autouse=True)
+def _media_in_tmp(settings, tmp_path):
+    """Uploaded files from tests go to a throwaway folder, never backend/media."""
+    settings.MEDIA_ROOT = tmp_path / "media"

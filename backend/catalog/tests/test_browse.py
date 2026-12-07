@@ -34,7 +34,8 @@ def test_approved_cafe_sees_orderable_products_by_category(client, tenant):
                     "id": variant.product.id,
                     "name": "Sourdough",
                     "description": "",
-                    "image_url": "",
+                    "description_rich": {"type": "doc", "content": []},
+                    "image_url": None,
                     "variants": [
                         {
                             "id": variant.id,

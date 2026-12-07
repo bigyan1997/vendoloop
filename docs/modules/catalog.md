@@ -21,10 +21,20 @@ Production lists (phase 2) are sent to suppliers. Never shown to cafés.
 off hides all its products from cafés.
 
 ### `Product`
-`name`, `description`, `category` (required), `supplier` (optional), `image_url` (Cloudinary
+`name`, `description_rich` + `description` (below), `category` (required), `supplier` (optional), `image_url` (Cloudinary
 only), `is_active` (off = hidden from cafés for now), `archived_at` (archived = removed; doesn't
 count toward the plan). Two live products can't share a name (ignoring case), because names
 link CSV rows to products. `privacy_groups`: empty = every customer sees it (see below).
+`image`: an uploaded photo (saved through `set_product_image` only, so always a clean WebP at
+most 1200 px; see `common/images.py`). The API's `photo_url` is the uploaded photo, else
+`image_url`, else `null`; the customer catalogue gets the same value as `image_url`.
+
+**Descriptions.** `description_rich` is the formatted description (rich-text JSON with the
+`simple` profile: paragraphs, lists, bold, italic, underline, links; 2,000 characters; see
+[common.md](common.md)). `description` is its **plain-text copy**, used for search, the
+two-line preview on catalogue cards and CSV export/import. Always change them together with
+`services.description_fields(rich=...)` or `(text=...)`. The API accepts either: a formatted
+description wins; plain text (older clients) becomes one paragraph per line.
 
 ### `PrivacyGroup` (who can see restricted products)
 `name` (unique per wholesaler, ignoring case) and `customers` (many-to-many to
@@ -98,6 +108,7 @@ wholesaler is refused as "doesn't exist".
 | GET | `products` | Admin | `?archived=1`, `?category=<id>`, `?q=<name or SKU>` |
 | POST | `products` | Admin | Product plus at least one variant (example below) |
 | GET, PATCH | `products/<id>` | Admin | |
+| POST, DELETE | `products/<id>/image` | Admin (30 an hour each) | POST a file in form field `file` (JPG, PNG or WebP, up to 5 MB) to replace the photo; DELETE removes it. Returns the product. Not an image → 400 `{"file": [...]}`. Audit-logged (`catalog.product.image_updated` / `image_removed`) |
 | POST | `products/<id>/archive`, `/restore` | Admin | Restore checks the plan limit |
 | POST | `products/<id>/variants` | Admin | Add a variant |
 | GET, PATCH | `variants/<id>` | Admin | |
@@ -143,7 +154,7 @@ One row per variant. Rows with the same product name become one product.
 | `category` | yes | Bread | Created if new |
 | `pack_size` | no | 6 | Blank = 1 |
 | `supplier` | no | Sonoma Bakery | Created if new; blank = no supplier |
-| `description` | no | | |
+| `description` | no | | Plain text. Replaces the formatted description **only if the words changed**, so importing an unchanged export keeps bold, lists and links |
 | `active` | no | yes | Blank = yes |
 | `cutoff_days_before` + `cutoff_time` | no | 1 + 14:00 | Both or neither; blank = use category/default |
 

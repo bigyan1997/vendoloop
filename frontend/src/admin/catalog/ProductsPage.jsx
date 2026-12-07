@@ -190,12 +190,19 @@ export default function ProductsPage() {
                   return (
                     <tr key={p.id} className="border-b border-line/70 last:border-0 hover:bg-canvas/60">
                       <td className="px-5 py-3">
-                        <Link to={`/admin/products/${p.id}`} className="font-bold text-ink hover:text-primary hover:underline">
-                          {p.name}
-                        </Link>{' '}
-                        {!p.is_active && !p.archived_at && <Badge>Hidden</Badge>}{' '}
-                        {p.privacy_groups.length > 0 && <Badge tone="brand">Only some customers</Badge>}
-                        <span className="block text-sm text-muted">{live.map((v) => v.sku).join(', ')}</span>
+                        <div className="flex items-center gap-3">
+                          <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-canvas">
+                            {p.photo_url && <img src={p.photo_url} alt="" className="size-full object-cover" loading="lazy" />}
+                          </span>
+                          <div>
+                            <Link to={`/admin/products/${p.id}`} className="font-bold text-ink hover:text-primary hover:underline">
+                              {p.name}
+                            </Link>{' '}
+                            {!p.is_active && !p.archived_at && <Badge>Hidden</Badge>}{' '}
+                            {p.privacy_groups.length > 0 && <Badge tone="brand">Only some customers</Badge>}
+                            <span className="block text-sm text-muted">{live.map((v) => v.sku).join(', ')}</span>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-3 py-3 text-sm">{names.category[p.category]}</td>
                       <td className="px-3 py-3 text-sm">{p.supplier ? names.supplier[p.supplier] : <span className="text-muted">None</span>}</td>

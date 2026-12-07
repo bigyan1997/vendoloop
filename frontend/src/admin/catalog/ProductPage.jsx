@@ -4,10 +4,12 @@ import { apiPatch, apiPost } from '../../shared/api'
 import Alert from '../../shared/components/Alert'
 import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
-import { Badge, Card, CheckboxField, ConfirmDialog, Dialog, Loading, PageHeader, Section, SelectField, TextAreaField } from '../../shared/components/ui'
+import { Badge, Card, CheckboxField, ConfirmDialog, Dialog, Loading, PageHeader, Section, SelectField } from '../../shared/components/ui'
 import { cutoffText, money, packText } from '../../shared/format'
+import ImageUpload from '../../shared/components/ImageUpload'
 import useApi from '../../shared/useApi'
 import { ErrorAlert } from '../pricing/shared'
+import RichTextField from '../richtext/RichTextField'
 import { CUTOFF_SOURCE, nestedErrors, variantForm, variantPayload } from './helpers'
 import VariantFields from './VariantFields'
 
@@ -49,7 +51,7 @@ function fallbackFor(refs, categoryId) {
 function productForm(p, refs) {
   return {
     name: p?.name || '',
-    description: p?.description || '',
+    description_rich: p?.description_rich || { type: 'doc', content: [] },
     category: p ? String(p.category) : String(refs.categories.find((c) => c.is_active)?.id ?? ''),
     supplier: p?.supplier ? String(p.supplier) : '',
     is_active: p?.is_active ?? true,
@@ -67,7 +69,15 @@ function ProductFields({ form, setForm, refs, errors }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Product name" className="sm:col-span-2" maxLength={150} {...bind('name')} />
-      <TextAreaField label="Description" hint="Optional. Customers see this in the catalogue." className="sm:col-span-2" maxLength={2000} {...bind('description')} />
+      <RichTextField
+        label="Description"
+        hint="Optional. Customers see this in the catalogue. Use bold, lists and links for things like ingredients, allergens and storage."
+        className="sm:col-span-2"
+        placeholder="e.g. Naturally leavened, baked fresh every morning."
+        content={form.description_rich}
+        error={errors.description_rich}
+        onChange={(doc) => setForm((f) => ({ ...f, description_rich: doc }))}
+      />
       {categoryOptions.length ? (
         <SelectField label="Category" options={categoryOptions} {...bind('category')} />
       ) : (
@@ -262,6 +272,17 @@ function ProductEditor({ product, setProduct, reload, refs }) {
 
         <Section title="Product details">
           <DetailsForm key={product.archived_at || 'live'} product={product} refs={refs} onSaved={setProduct} />
+        </Section>
+
+        <Section title="Photo" intro="Shown to customers in the catalogue.">
+          <ImageUpload
+            path={`catalog/products/${product.id}/image`}
+            url={product.photo_url}
+            label={`Photo of ${product.name}`}
+            maxMb={5}
+            hint="JPG, PNG or WebP, up to 5 MB. A clear photo on a plain background works best."
+            onChange={setProduct}
+          />
         </Section>
 
         <Section

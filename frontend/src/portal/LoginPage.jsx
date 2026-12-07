@@ -92,7 +92,12 @@ function PasswordStep({ onChallenge }) {
           Forgot your password?
         </Link>
       </p>
-      {/* TODO(phase2): "Apply for a trade account" page (with the wholesaler landing page). */}
+      <p className="border-t border-line pt-4 text-center text-sm text-muted">
+        New customer?{' '}
+        <Link to="/welcome#apply" className="inline-flex min-h-11 items-center font-bold text-primary hover:underline">
+          Apply for a trade account
+        </Link>
+      </p>
     </AuthLayout>
   )
 }

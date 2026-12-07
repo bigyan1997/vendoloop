@@ -14,6 +14,8 @@
   /* A darker shade of whichever primary is in use (Vendoloop orange or the wholesaler's). */
   --color-primary-hover: color-mix(in srgb, var(--color-primary) 80%, black);
   --color-flame: #f97316; /* on dark backgrounds only */
+  /* The brand colour lightened for words on charcoal (set at runtime); flame by default. */
+  --color-brand-on-dark: var(--brand-on-dark, #f97316);
   --color-sun: #fbbf24;
   --color-tint: #ffedd5;
 
@@ -31,6 +33,15 @@
   --color-danger-bg: #fdecec;
 }
 
+/* Small uppercase label above a heading, in the brand colour (light backgrounds). */
+@utility eyebrow {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--color-primary);
+}
+
 @layer base {
   body {
     @apply bg-canvas font-sans text-body antialiased;
@@ -40,4 +51,61 @@
   h3 {
     @apply font-extrabold tracking-[-0.03em] text-ink;
   }
+}
+
+/* The page editor (admin/richtext/RichEditor.jsx). Matches how portal/RichText.jsx draws
+   the published page, so what you type looks like the result. */
+.page-editor .tiptap {
+  min-height: 20rem;
+  outline: none;
+  font-size: 17px;
+  line-height: 1.65;
+}
+.page-editor .tiptap > * + * {
+  margin-top: 0.85em;
+}
+.page-editor .tiptap h2 {
+  @apply mt-6 text-2xl sm:text-3xl;
+}
+.page-editor .tiptap h3 {
+  @apply mt-4 text-xl sm:text-2xl;
+}
+.page-editor .tiptap ul {
+  @apply list-disc pl-6 marker:text-primary;
+}
+.page-editor .tiptap ol {
+  @apply list-decimal pl-6 marker:font-bold marker:text-primary;
+}
+.page-editor .tiptap li + li,
+.page-editor .tiptap li > * + * {
+  margin-top: 0.4em;
+}
+.page-editor .tiptap blockquote {
+  @apply border-l-4 border-primary pl-5 italic;
+}
+.page-editor .tiptap hr {
+  @apply my-4 border-line;
+}
+.page-editor .tiptap hr.ProseMirror-selectednode {
+  @apply border-primary;
+}
+.page-editor .tiptap strong {
+  @apply font-bold text-ink;
+}
+.page-editor .tiptap a {
+  @apply font-semibold text-primary underline underline-offset-2;
+}
+.page-editor .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--color-muted);
+}
+.page-editor .tiptap.simple {
+  min-height: 8rem;
+  font-size: 16px;
+}
+.page-editor .tiptap.simple > * + * {
+  margin-top: 0.6em;
 }

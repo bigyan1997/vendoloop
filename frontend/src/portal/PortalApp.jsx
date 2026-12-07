@@ -3,6 +3,8 @@ import AdminApp from '../admin/AdminApp'
 import { accessFor, useAuth } from '../shared/auth'
 import AcceptInvitePage from './AcceptInvitePage'
 import CataloguePage from './CataloguePage'
+import CustomPage from './CustomPage'
+import LandingPage from './LandingPage'
 import LoginPage from './LoginPage'
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './PasswordPages'
 import StatusPage from './StatusPage'
@@ -20,6 +22,8 @@ export default function PortalApp() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/welcome" element={<LandingPage />} />
+      <Route path="/pages/:slug" element={<CustomPage />} />
       <Route path="/" element={<SignedIn />} />
       <Route path="/admin/*" element={<AdminOnly />} />
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -27,9 +31,10 @@ export default function PortalApp() {
   )
 }
 
+// The front page: the landing page for visitors, the right home page for everyone signed in.
 function SignedIn() {
   const { status, me } = useAuth()
-  if (status !== 'signedIn') return <Navigate to="/login" replace />
+  if (status !== 'signedIn') return <LandingPage />
   const access = accessFor(me)
   if (access === 'cafe' || access === 'viewAs') return <CataloguePage />
   if (access === 'admin') return <Navigate to="/admin" replace />

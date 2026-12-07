@@ -5,16 +5,18 @@ as the code they describe, so they should always match `main`.
 
 | Doc | What's in it |
 |---|---|
+| [guide.md](guide.md) | **Start here:** every feature that works today and how to use it |
 | [architecture.md](architecture.md) | The big picture: apps, API versioning, how a request finds its wholesaler |
 | [decisions.md](decisions.md) | Dated log of decisions and the reasons behind them |
 | [frontend.md](frontend.md) | The React app: which site, pages, signing in, token handling |
 | [security.md](security.md) | Security headers, CI security checks, Dependabot, what's left before launch |
 | [brand.md](brand.md) | Logo files, which one to use where, white-label rules |
-| [modules/common.md](modules/common.md) | Shared helpers: money and GST, Sydney time, domain errors |
+| [modules/common.md](modules/common.md) | Shared helpers: money and GST, Sydney time, domain errors, images, rich text |
 | [modules/tenants.md](modules/tenants.md) | Wholesalers (tenants), plans and limits, host lookup, `tenant-config` |
 | [modules/catalog.md](modules/catalog.md) | Products, variants, categories, suppliers, cutoff fallback, CSV import, café browsing |
 | [modules/accounts.md](modules/accounts.md) | People, cafés (customers), memberships and roles, passwords, audit log |
 | [modules/pricing.md](modules/pricing.md) | Price lists and quantity breaks, customer groups, prices for one café, `get_price()` |
+| [modules/pages.md](modules/pages.md) | A wholesaler's own website pages (About us, FAQs…): rich-text content, menu, photos, plan limit |
 
 Setup and everyday commands are in the [main README](../README.md).
 

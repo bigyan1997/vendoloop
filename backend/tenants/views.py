@@ -1,13 +1,16 @@
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import NotFound
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from accounts.permissions import IsTenantAdmin, IsTenantOwner
+from accounts.throttling import ApplyUserThrottle
 
 from . import services
-from .selectors import admin_overview, tenant_config
-from .serializers import BrandingSerializer, OrderingSettingsSerializer
+from .selectors import admin_overview, logo_url, tenant_config
+from .serializers import BrandingSerializer, LandingSerializer, OrderingSettingsSerializer
 
 
 @api_view(["GET"])
@@ -50,6 +53,55 @@ def branding_view(request):
         serializer.is_valid(raise_exception=True)
         tenant = services.update_branding(request, tenant, serializer.validated_data)
     return Response(BrandingSerializer(tenant).data)
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated, _ReadAdminWriteOwner])
+def landing_view(request):
+    """The public landing page's words (see LandingSerializer). Staff read, owner edits."""
+    tenant = request.tenant
+    if request.method == "PATCH":
+        serializer = LandingSerializer(tenant, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        tenant = services.update_landing(request, tenant, serializer.validated_data)
+    return Response(LandingSerializer(tenant).data)
+
+
+class ImageUploadThrottle(ApplyUserThrottle):
+    scope = "image_upload_user"
+
+
+def _image(request, field):
+    tenant = request.tenant
+    if request.method == "DELETE":
+        services.remove_image(request, tenant, field)
+        return
+    upload = request.FILES.get("file")
+    if upload is None:
+        raise ValidationError({"file": "Choose an image to upload."})
+    try:
+        services.set_image(request, tenant, field, upload)
+    except DjangoValidationError as error:
+        raise ValidationError({"file": error.messages}) from error
+
+
+@api_view(["POST", "DELETE"])
+@permission_classes([IsAuthenticated, IsTenantOwner])
+@throttle_classes([ImageUploadThrottle])
+def logo_view(request):
+    """POST a file (form field "file") to replace the logo; DELETE to go back to initials."""
+    _image(request, "logo")
+    return Response({"logo_url": logo_url(request.tenant)}, status=status.HTTP_200_OK)
+
+
+@api_view(["POST", "DELETE"])
+@permission_classes([IsAuthenticated, IsTenantOwner])
+@throttle_classes([ImageUploadThrottle])
+def cover_view(request):
+    """The landing page's cover photo. POST a file to replace it; DELETE to remove it."""
+    _image(request, "landing_cover")
+    cover = request.tenant.landing_cover
+    return Response({"cover_url": cover.url if cover else None})
 
 
 @api_view(["GET"])

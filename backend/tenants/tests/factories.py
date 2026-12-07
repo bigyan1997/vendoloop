@@ -9,7 +9,9 @@ class PlanFactory(factory.django.DjangoModelFactory):
 
     code = factory.Sequence(lambda n: f"test-plan-{n}")
     name = factory.Sequence(lambda n: f"Test plan {n}")
-    limits = factory.LazyFunction(lambda: {"customers": 30, "products": None, "price_lists": None})
+    limits = factory.LazyFunction(
+        lambda: {"customers": 30, "products": None, "price_lists": None, "pages": None}
+    )
     features = factory.LazyFunction(lambda: {"xero": True, "custom_domain": False})
 
 

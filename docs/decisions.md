@@ -4,6 +4,48 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 07/12/2026
 
+**Rich-text editor (Tiptap, approved) for pages, product descriptions and "About you".**
+Wholesalers write like in a document instead of filling in blocks. Added `@tiptap/react`,
+`@tiptap/pm`, `@tiptap/starter-kit` and `@tiptap/extensions` (all MIT, pinned to exact
+versions). *Why Tiptap:* widely used, free core, and it saves a **JSON document** we can
+check strictly, instead of HTML. *Why not HTML:* HTML from users is the easiest way to get
+script injection; the server rebuilds the JSON keeping only allowed pieces
+(`common/richtext.py`), and React draws it, so text can never become code. The editor is
+loaded only on the screens that use it.
+
+**Links in rich text:** `https://` websites, email and phone links, and pages on the
+wholesaler's own site. No `http://`, `javascript:`, `data:` or other kinds. Outside links open
+in a new tab with `nofollow`. Buttons still only go to the wholesaler's own site.
+
+**Products keep a plain-text copy of the formatted description.** *Why:* search, the card
+preview and CSV export/import need plain text. A CSV import only replaces the formatted
+description when the words changed, so exporting, editing prices in Excel and importing
+again doesn't wipe the formatting.
+
+**Wholesalers can make their own website pages, limited by plan.** Starter 3, Growth 10,
+Pro unlimited; drafts count. *Why:* wholesalers without a website need About us, delivery and
+FAQ pages next to the landing page; a limit keeps Starter simple and gives a reason to
+upgrade, without charging per page. Pages are checked rich text (first blocks, now the
+editor above), not free HTML. *Why:* HTML from users is the easiest way to get script
+injection or a broken layout on a site our customers trust. Buttons can only go to Apply, Log
+in, the landing page or another of their pages, so a page can't send customers to a
+look-alike site. More than three pages in the top menu fold under **More**.
+
+**Uploads are stored locally for now; Cloudinary is optional.** Logos, landing cover photos and
+product photos (one per product for now) are saved through Django's file storage on the server's
+disk, served under `/api/media/`. *Why:* no outside account is needed to build and test, and
+moving to a Railway volume or Cloudinary later is a settings change. **Before launch** one of
+those must be set up, because Railway's normal disk is wiped on every deploy. Added the
+**Pillow** library (approved) to check and re-save every image safely (`common/images.py`).
+
+**Wholesaler landing page brought forward from phase 2.** The front page of a wholesaler's
+site is now a landing page for visitors, with the "Apply for a trade account" form, instead
+of a bare sign-in box. *Why:* it's the first thing a new customer sees. The words live on the
+wholesaler (`landing_*`), are edited in Admin → Landing page, and fall back to standard
+wording. The form uses the existing sign-up (choose a password → confirm email → wholesaler
+approves). Delivery areas are typed in until real delivery zones exist. The cover photo is uploaded
+(see the uploads decision above).
+
 **Staff can "view as customer" to see the site as a customer does and order for them.** It's a
 one-hour pass tied to the staff member (not a login as the customer). *Why:* customers phone
 or text orders in, and staff should see exactly the prices and products that customer gets,

@@ -8,11 +8,13 @@ from django.utils import timezone
 
 from accounts import audit
 from common.errors import DomainError
+from common.richtext import clean, doc_from_text, plain_text
 from tenants.entitlements import require_within_limit
 from tenants.models import Tenant
 
 from .models import Category, PrivacyGroup, Product, Supplier, Variant
 from .selectors import live_product_count
+from .validators import PRODUCT_DESCRIPTION
 
 
 class DuplicateName(DomainError):
@@ -64,6 +66,8 @@ def _changes(obj, data: dict) -> dict:
 def _text(value):
     if hasattr(value, "pk"):
         return value.pk
+    if isinstance(value, dict):
+        return "(formatted text)"  # rich text: the plain description shows the words
     return None if value is None else str(value)
 
 
@@ -157,6 +161,13 @@ def _lock_tenant(tenant: Tenant) -> Tenant:
 
 
 @transaction.atomic
+def description_fields(*, rich: dict | None = None, text: str | None = None) -> dict:
+    """A product's formatted description and its plain-text copy, kept in step.
+    Give the formatted version (from the editor) or plain text (from a CSV file)."""
+    doc = clean(rich, PRODUCT_DESCRIPTION) if rich is not None else doc_from_text(text or "")
+    return {"description_rich": doc, "description": plain_text(doc)}
+
+
 def create_product(request, tenant: Tenant, data: dict, variants: list[dict]) -> Product:
     tenant = _lock_tenant(tenant)
     require_within_limit(tenant, "products", live_product_count(tenant) + 1)
@@ -267,6 +278,39 @@ def set_customer_privacy_groups(request, customer, groups) -> None:
         "catalog.customer.privacy_changed", tenant=customer.tenant, actor=request.user,
         target=customer, request=request, changes={"privacy_groups": [before, after]},
     )  # fmt: skip
+
+
+PRODUCT_IMAGE = {"max_bytes": 5 * 1024 * 1024, "max_side": 1200}
+
+
+def set_product_image(request, product: Product, upload) -> Product:
+    """Replace the product's photo with a clean copy (common/images.py).
+    Raises django ValidationError if it isn't an acceptable image."""
+    from common.images import store_image
+
+    store_image(product, "image", upload, **PRODUCT_IMAGE)
+    audit.record(
+        "catalog.product.image_updated",
+        tenant=product.tenant,
+        actor=request.user,
+        target=product,
+        request=request,
+    )
+    return product
+
+
+def remove_product_image(request, product: Product) -> Product:
+    from common.images import clear_image
+
+    if clear_image(product, "image"):
+        audit.record(
+            "catalog.product.image_removed",
+            tenant=product.tenant,
+            actor=request.user,
+            target=product,
+            request=request,
+        )
+    return product
 
 
 def archive_product(request, product: Product) -> Product:

@@ -28,6 +28,13 @@ const NAV = [
     ],
   },
   {
+    heading: 'Website',
+    links: [
+      { to: '/admin/landing', label: 'Landing page' },
+      { to: '/admin/pages', label: 'Pages' },
+    ],
+  },
+  {
     heading: 'Settings',
     links: [
       { to: '/admin/team', label: 'Team' },

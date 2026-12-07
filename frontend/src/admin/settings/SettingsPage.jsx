@@ -4,8 +4,10 @@ import { isOwner, useAuth } from '../../shared/auth'
 import Alert from '../../shared/components/Alert'
 import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
+import ImageUpload from '../../shared/components/ImageUpload'
 import { Loading, PageHeader, Section } from '../../shared/components/ui'
 import { cutoffText } from '../../shared/format'
+import { brandOnDark, useTenant } from '../../shared/tenant'
 import useApi from '../../shared/useApi'
 import { ErrorAlert } from '../pricing/shared'
 
@@ -16,6 +18,7 @@ export default function SettingsPage() {
   const owner = isOwner(me)
   const ordering = useApi('tenant-settings/ordering')
   const branding = useApi('tenant-settings/branding')
+  const { tenant, update } = useTenant()
 
   return (
     <>
@@ -38,7 +41,17 @@ export default function SettingsPage() {
           {branding.status === 'ready' && <BrandForm key={branding.data.brand_color} settings={branding.data} canEdit={owner} onSaved={branding.setData} />}
         </Section>
 
-        <Section title="Logo" intro="Uploading your logo is coming soon. For now, your business name is shown instead." />
+        <Section title="Logo" intro="Shown on your ordering site, landing page and in this admin. Without one, your initials are shown.">
+          <ImageUpload
+            path="tenant-settings/logo"
+            url={tenant.logo_url}
+            label="Your logo"
+            maxMb={2}
+            canEdit={owner}
+            hint="JPG, PNG or WebP, up to 2 MB. A square logo on a transparent or white background works best."
+            onChange={(data) => update({ logo_url: data.logo_url })}
+          />
+        </Section>
       </div>
     </>
   )
@@ -197,8 +210,13 @@ function BrandForm({ settings, canEdit, onSaved }) {
 // Same rule as the page-load branding in shared/tenant.jsx: only a plain #RRGGBB is written.
 function applyBrand(color) {
   const root = document.documentElement.style
-  if (/^#[0-9a-fA-F]{6}$/.test(color || '')) root.setProperty('--brand', color)
-  else root.removeProperty('--brand')
+  if (/^#[0-9a-fA-F]{6}$/.test(color || '')) {
+    root.setProperty('--brand', color)
+    root.setProperty('--brand-on-dark', brandOnDark(color))
+  } else {
+    root.removeProperty('--brand')
+    root.removeProperty('--brand-on-dark')
+  }
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']

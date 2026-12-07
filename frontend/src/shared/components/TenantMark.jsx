@@ -2,7 +2,8 @@
 export default function TenantMark({ tenant, size = 'md' }) {
   const box = { sm: 'size-9 text-sm', md: 'size-10 text-base', lg: 'size-14 text-xl' }[size]
   if (tenant.logo_url) {
-    return <img src={tenant.logo_url} alt={tenant.name} className={`${box} rounded-xl object-contain`} />
+    // White backing so dark logos still show on the charcoal sidebar and hero.
+    return <img src={tenant.logo_url} alt={tenant.name} className={`${box} shrink-0 rounded-xl bg-white object-contain p-0.5`} />
   }
   const initials = tenant.name
     .split(/\s+/)

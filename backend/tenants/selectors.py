@@ -12,11 +12,41 @@ def tenant_config(tenant: Tenant) -> dict:
     return {
         "name": tenant.name,
         "slug": tenant.slug,
-        "logo_url": tenant.logo_url or None,
+        "logo_url": logo_url(tenant),
         "brand_color": tenant.brand_color or None,
         "plan": {"code": tenant.plan.code, "name": tenant.plan.name},
         "features": tenant.plan.features,
+        # Public by design: it's what the landing page shows to anyone.
+        "default_cutoff": {
+            "days_before": tenant.default_cutoff_days_before,
+            "time": tenant.default_cutoff_time.strftime("%H:%M"),
+        },
+        # Published pages for the site's menu and footer (pages module).
+        "menu": _menu(tenant),
+        "landing": {
+            "eyebrow": tenant.landing_eyebrow,
+            "headline": tenant.landing_headline,
+            "intro": tenant.landing_intro,
+            "about": tenant.landing_about,
+            "delivery_areas": tenant.landing_delivery_areas,
+            "phone": tenant.landing_phone,
+            "email": tenant.landing_email,
+            "cover_url": tenant.landing_cover.url if tenant.landing_cover else None,
+        },
     }
+
+
+def _menu(tenant: Tenant) -> list[dict]:
+    from pages.selectors import menu
+
+    return menu(tenant)
+
+
+def logo_url(tenant: Tenant) -> str | None:
+    """The uploaded logo, else an outside logo address, else None (initials are shown)."""
+    if tenant.logo:
+        return tenant.logo.url
+    return tenant.logo_url or None
 
 
 def tenant_url(tenant: Tenant, path: str = "/") -> str:
@@ -33,6 +63,7 @@ def admin_overview(tenant: Tenant) -> dict:
     """
     from accounts.selectors import admin_seats_used, customer_counts, open_invitations
     from catalog.selectors import live_product_count, product_counts
+    from pages.selectors import page_count
     from pricing.selectors import live_price_list_count
 
     cafes = customer_counts(tenant)
@@ -41,6 +72,7 @@ def admin_overview(tenant: Tenant) -> dict:
         "products": live_product_count(tenant),
         "price_lists": live_price_list_count(tenant),
         "admin_users": admin_seats_used(tenant),
+        "pages": page_count(tenant),
     }
     return {
         "plan": {"code": tenant.plan.code, "name": tenant.plan.name},

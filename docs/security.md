@@ -47,6 +47,16 @@ at hstspreload.org makes every browser refuse plain http for `vendoloop.com.au` 
 subdomain*, and it takes months to undo. Only submit once the domain is live and every
 subdomain (including any email or marketing tools on it) works over https.
 
+## What wholesalers type and upload
+
+- **Rich text** (pages, product descriptions, "About you") is saved as JSON, never HTML. The
+  server rebuilds it keeping only allowed pieces and checks every link (no `javascript:`,
+  `data:`, `http://` or `//other-site`); the site draws it with React, so text can't become
+  code even if a check were missed. See `common/richtext.py`.
+- **Pictures** are opened and re-saved as WebP by Pillow (no SVG, no EXIF/GPS data, size and
+  pixel limits). See `common/images.py`.
+- **CSV imports** refuse cells starting with `= + - @` (spreadsheet formula injection).
+
 ## Automatic checks on every push (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
@@ -97,5 +107,6 @@ These are repository settings, not files, so they can't be committed. In the rep
 - Postgres row-level security as a second lock on tenant isolation
 - A full security review of every module
 - Encrypted, automatic database backups, with a restore that has actually been tested
+- A persistent home for uploaded pictures (Railway volume or Cloudinary): Railway's normal disk is wiped on every deploy
 - Trusted proxy settings for Railway/Vercel (real client IP for rate limits, `X-Forwarded-Host`)
 - Turnstile production keys, Google sign-in credentials

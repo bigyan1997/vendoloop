@@ -81,6 +81,49 @@ older Excel's encoding, and missing/unknown/repeated columns refused. `text()` r
 starting with `= + - @` (CSV injection); `decimal()` accepts "$1,234.50". Each importer adds
 its own row rules on top.
 
+## Image uploads: `common/images.py`
+
+Every uploaded picture (logos, cover photos, product photos) goes through here. Nothing a
+stranger uploads is ever stored as-is.
+
+- `clean_image(upload, max_bytes=, max_side=, max_pixels=)` returns a **new WebP file**:
+  - The type comes from opening the file with Pillow, never from its name. Only JPEG, PNG and
+    WebP are allowed; SVG is refused because it can carry scripts.
+  - The file size and the pixel count are checked **before** decoding, so a "decompression
+    bomb" (a tiny file claiming a huge picture) is refused.
+  - The picture is turned the right way up, shrunk to `max_side`, and redrawn. Metadata (such
+    as a phone's GPS location) is dropped, and anything hidden in the original is gone.
+  - It gets a random file name.
+  - Anything wrong raises a Django `ValidationError` with a plain message.
+- `store_image(instance, field, upload, ...)` saves a clean copy into an `ImageField`. The old
+  file is deleted once the database change is committed. `clear_image(instance, field)` removes
+  the picture.
+
+**Where files live:** `MEDIA_ROOT` (default `backend/media/`, which is git-ignored; override
+with the `MEDIA_ROOT` env var), served under `/api/media/` so they share the `/api` forwarding.
+In development Django serves them. **Before going live** they need a persistent home: a
+Railway volume mounted at `MEDIA_ROOT`, or Cloudinary via `STORAGES` (TODO(phase3)). Tests
+write uploads to a temporary folder (`conftest.py`).
+
+## Rich text: `common/richtext.py`
+
+Text written in the admin's editor (bold, lists, links...) is saved as **JSON**, never HTML.
+`clean(value, profile)` checks it and rebuilds it from scratch: only known node types, marks
+and attributes survive, anything unknown is refused with a plain message, and every link is
+checked (`clean_href`: `https://` websites, `mailto:`, `tel:`, or the wholesaler's own
+`/welcome`, `/welcome#apply`, `/login`, `/pages/<slug>`; never `javascript:`, `data:`,
+`http://` or `//other-site`). Blank lines at the start and end are dropped. The site draws it
+with React (`portal/RichText.jsx`), so even a missed check couldn't turn text into code.
+
+| Profile | Allows | Used by |
+|---|---|---|
+| `PAGE` | Headings (2–3), paragraphs, lists, quotes, divider lines, photos, buttons; bold, italic, underline, links. 30,000 characters | [pages](pages.md) |
+| `simple(name, max_text)` | Paragraphs and lists; bold, italic, underline, links | Product descriptions (2,000), landing "About you" (3,000) |
+
+Helpers: `plain_text(doc)` (the words only, one line per paragraph or list item: for search,
+CSV and previews), `doc_from_text(text)` (one paragraph per non-empty line), `empty_doc()`,
+`walk(doc)`.
+
 ## Security headers: `common/security_headers.py`
 
 Adds Content-Security-Policy, Permissions-Policy, Cross-Origin-Resource-Policy and (on the API)

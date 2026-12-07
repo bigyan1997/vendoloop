@@ -23,7 +23,9 @@ src/
     cafes/              café list, approval, details (helpers.js = non-UI helpers)
     catalog/            products + sizes, categories, suppliers
     pricing/            price lists, groups, café prices (ErrorAlert lives in shared.jsx)
-    settings/           team, ordering & branding, my account
+    settings/           team, ordering & branding, landing page, my account
+    pages/              the wholesaler's own pages: list + page editor (helpers.js)
+    richtext/           the rich-text editor (Tiptap): RichEditor, RichTextField, photo/button pieces
   shared/
     api.js              API client (token in memory, auto refresh, upload, download)
     useApi.js           load one GET endpoint: {status, data, error, reload, setData}
@@ -41,7 +43,10 @@ src/
 
 | Address | Who | Shows |
 |---|---|---|
-| `/login` | Anyone | Email + password (+ bot check), then the 6-digit code step if two-factor is on |
+| `/` | Not signed in | **Landing page** (`portal/LandingPage.jsx`): their logo and name, a dark hero (headline with the last word in their brand colour, intro, **Apply** and **Customer login** buttons, the "how an order travels" loop with their real cutoff), how it works, about, delivery areas, contact, the **Apply for a trade account** form, footer with "Powered by VENDOLOOP". Words come from Admin → Landing page; blanks use standard wording or hide the section |
+| `/welcome` | Anyone | The landing page, even when signed in (so the wholesaler can look at it) |
+| `/pages/<address>` | Anyone | One of the wholesaler's own published pages (`portal/CustomPage.jsx`): dark title band, then its content drawn by `portal/RichText.jsx`. Drafts and unknown addresses show "Page not found" |
+| `/login` | Anyone | Email + password (+ bot check), then the 6-digit code step if two-factor is on. Links to "Apply for a trade account" |
 | `/` | Signed in | Depends on the person (below) |
 | `/admin/...` | Owners and staff | The wholesaler admin (below). Anyone else is sent to `/` |
 | `/accept-invite#token=…` | Anyone with the email | Accept an invitation: choose a password (or enter the existing one), then signed in |
@@ -50,11 +55,25 @@ src/
 
 Tokens in email links are after `#`, so they never reach a server log.
 
+**Site header and footer** (`portal/SiteLayout.jsx`, used by the landing page and their own
+pages): their logo and name, then the published pages marked "top menu" from
+`tenant-config.menu`. The first three show in the bar; the rest go under a **More** dropdown
+(closes on Escape, a click elsewhere, or choosing a link). Then **Apply** and **Customer login**.
+With no pages of their own, the bar links to the landing page's "How it works" and "Delivery
+areas" instead. Below 1024 px it all folds into a **Menu** button. The footer lists the pages
+marked "footer", the © line, their phone and "Powered by VENDOLOOP".
+
+**Applying** (`portal/ApplyForm.jsx`) posts to `accounts/signup`: business details plus the
+person's name, email and a password they choose, with the bot check and a hidden `website`
+field that only bots fill in. Next the applicant confirms their email; then the application
+waits in Admin → Customers → Waiting for approval. The page has no made-up stats or
+testimonials. The delivery steps after cutoff carry no times, as we don't know them yet.
+
 What `/` shows (`accessFor(me)` in `shared/auth.jsx`):
 
 | Person | Page |
 |---|---|
-| Approved café | Catalogue: categories → products → sizes, **their own prices** and bigger-order deals, search, GST-free / + GST |
+| Approved café | Catalogue: categories → products → sizes, **their own prices** and bigger-order deals, search, GST-free / + GST. Longer or formatted descriptions get a **More details** button that opens the full description |
 | Pending café | "Your account is waiting for approval" |
 | Rejected café | "Your application wasn't approved" |
 | Wholesaler owner/staff | Sent to `/admin` |
@@ -67,7 +86,7 @@ the catalogue API directly still gets 403.
 
 Charcoal sidebar with the wholesaler's logo and name (white-label: Vendoloop is only the small
 "Powered by" line), the page on the light canvas. On phones the sidebar folds into a top bar
-with a Menu button. Only screens that exist are in the menu (orders and standing orders join
+with a Menu button. A **Website** section holds Landing page and Pages. Only screens that exist are in the menu (orders and standing orders join
 when they're built).
 
 **Two-factor first.** If the person hasn't turned it on, `/admin` shows the setup instead
@@ -87,6 +106,9 @@ shown once). The API refuses admin calls without it anyway.
 | `/admin/categories` | Categories with position, show/hide and an optional own cutoff |
 | `/admin/suppliers` | Suppliers with contact details, in use or not |
 | `/admin/team` | Members (owner can remove anyone but themselves), open invitations (send again / cancel), **Invite staff** (owner) |
+| `/admin/pages` | Their own pages: status, where each is shown, **View** (published pages, new tab), up/down to change the menu order, plan usage ("3 of 10 pages"), **New page** (hidden at the limit, with a note) |
+| `/admin/pages/new`, `/admin/pages/<id>` | The page editor: title, address (filled in from the title until you change it), Draft/Published, top menu / footer, then the **rich-text editor** and an **Edit / Preview** switch. Photos can be added once the page is created. Leaving with unsaved changes asks first. Staff see it read-only |
+| `/admin/landing` | The landing page's cover photo and words: small line, headline, intro, about, delivery areas (add/remove rows), phone and email, plus **View your page** (`/welcome`). Staff see it read-only |
 | `/admin/settings` | Default order cutoff with a worked example, brand colour with a live preview and a contrast warning. Staff see them read-only |
 | `/admin/account` | Change password, new backup codes (needs an app code), signed-in devices (sign out one or all others) |
 | `/admin/pricing/cafes` | Every café with its price list and group (change them right in the table) |
@@ -103,6 +125,36 @@ ends the pass on the server and does a full page load back to the customer's adm
 full load is used so it can't race the sign-in state and nothing from the customer's view
 stays in memory. The pass lives in `sessionStorage` (`vl_view_as`) and is sent as `X-View-As`
 by `shared/api.js`; `shared/auth.jsx` forgets it when `/me` says it's no longer valid.
+
+**Pictures.** `shared/components/ImageUpload.jsx` shows the current picture with
+**Upload / Replace / Remove**. It does a quick type and size check in the browser to save a
+wasted upload; the server checks everything again. Used for the logo (Ordering & branding),
+the landing cover photo (Landing page) and product photos (product page). The products list
+shows a small thumbnail. After a logo or cover change, `useTenant().update()` refreshes the
+sidebar and landing page straight away.
+
+**Rich-text editor** (`admin/richtext/`, built on the Tiptap library). Type like a document;
+the toolbar has text style (normal / heading / small heading), bold, italic, underline
+(Ctrl+B/I/U), bullet and numbered lists, quote, divider line, link, photo, button, undo and
+redo. Two variants:
+
+- `page` (the page editor): everything above. **Photo** uploads to the page, then shows a
+  card with Description (alt text) and Caption; **Button** shows a card with its text and
+  where it goes. Both cards have move up / move down / remove. New photos and buttons go
+  *after* a selected card, never in place of it.
+- `simple` (`RichTextField.jsx`, for product descriptions and landing "About you"): bold,
+  italic, underline, lists and links only.
+
+**Links** open a small box: a web address, email or phone (typed `instagram.com/x` becomes
+`https://instagram.com/x`, an email becomes `mailto:`, a phone number `tel:`), or a page on
+their site. `portal/pageLinks.js` has the same rules as the server, so a bad link is refused
+straight away; pasted links that break them are dropped. Pasting from Word or a website
+keeps only what's allowed (no images, colours or scripts).
+
+The editor is about 136 KB (gzipped) and is only downloaded on screens that use it (`lazy()`
+in `AdminApp.jsx` and `RichTextField.jsx`), never by customers. Everything it saves is drawn
+by `portal/RichText.jsx` as React elements: never as HTML. Outside links get
+`target="_blank" rel="noopener noreferrer nofollow"`.
 
 **Wording:** the admin says "customer", never "café" (agreed 07/12/2026); routes and code
 still use `cafe` internally. CSV exports are made in the browser (`shared/csv.js`), with cells

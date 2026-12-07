@@ -13,10 +13,11 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 
 from common.models import TenantModel
+from common.richtext import empty_doc
 from common.validators import validate_au_phone
 from tenants.models import MAX_CUTOFF_DAYS
 
-from .validators import validate_image_url
+from .validators import validate_description, validate_image_url
 
 validate_sku = RegexValidator(
     r"^[A-Za-z0-9][A-Za-z0-9._/-]*$",
@@ -101,14 +102,28 @@ class PrivacyGroup(TenantModel):
         return self.name
 
 
+def product_image_path(product: "Product", filename: str) -> str:
+    return f"tenants/{product.tenant_id}/products/{filename}"
+
+
 class Product(TenantModel):
     name = models.CharField(max_length=150)
-    description = models.TextField(max_length=2000, blank=True)
+    # Formatted (bold, lists, links) as rich-text JSON. Change both through
+    # catalog.services.description_fields() so they stay in step.
+    description_rich = models.JSONField(default=empty_doc, validators=[validate_description])
+    # The same words as plain text: for search, CSV export/import and short previews.
+    description = models.TextField(max_length=3000, blank=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
     supplier = models.ForeignKey(
         Supplier, on_delete=models.PROTECT, null=True, blank=True, related_name="products"
     )
-    image_url = models.URLField(blank=True, validators=[validate_image_url])
+    image_url = models.URLField(
+        blank=True,
+        validators=[validate_image_url],
+        help_text="An outside photo address. An uploaded photo wins.",
+    )
+    # Uploaded through catalog.services.set_product_image only: always a clean, re-saved WebP.
+    image = models.ImageField(upload_to=product_image_path, blank=True, max_length=200)
     is_active = models.BooleanField(
         default=True, help_text="Off = hidden from cafés for now (e.g. out of season)."
     )
@@ -136,6 +151,13 @@ class Product(TenantModel):
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def photo_url(self) -> str | None:
+        """The uploaded photo, else the outside address, else None."""
+        if self.image:
+            return self.image.url
+        return self.image_url or None
 
 
 class Unit(models.TextChoices):

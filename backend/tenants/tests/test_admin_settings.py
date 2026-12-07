@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 
 OVERVIEW = "/api/v1/tenant-settings/overview"
 BRANDING = "/api/v1/tenant-settings/branding"
-LIMITS = {"customers": 30, "products": 300, "price_lists": 2, "admin_users": 1}
+LIMITS = {"customers": 30, "products": 300, "price_lists": 2, "admin_users": 1, "pages": 3}
 
 
 @pytest.fixture
@@ -37,6 +37,7 @@ class TestOverview:
             "products": {"used": 1, "limit": 300},
             "price_lists": {"used": 1, "limit": 2},
             "admin_users": {"used": 1, "limit": 1},
+            "pages": {"used": 0, "limit": 3},
         }
         assert data["attention"] == {"pending_customers": 1, "open_invitations": 0}
 

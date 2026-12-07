@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { apiGet } from '../shared/api'
 import { useAuth } from '../shared/auth'
 import Alert from '../shared/components/Alert'
+import Button from '../shared/components/Button'
 import PoweredBy from '../shared/components/PoweredBy'
+import { Dialog } from '../shared/components/ui'
 import { money, packText } from '../shared/format'
 import { useTenant } from '../shared/tenant'
 import PortalHeader from './PortalHeader'
+import RichText from './RichText'
 
 // Everything this customer can order from the wholesaler, grouped by category.
 export default function CataloguePage() {
@@ -149,7 +152,14 @@ function CategorySection({ category }) {
   )
 }
 
+// The card shows two lines of the description; "More details" opens all of it, formatted.
+function hasMoreDetails(product) {
+  const blocks = product.description_rich?.content || []
+  return product.description.length > 90 || blocks.length > 1 || blocks.some((b) => b.type !== 'paragraph') || JSON.stringify(blocks).includes('"marks"')
+}
+
 function ProductCard({ product }) {
+  const [details, setDetails] = useState(false)
   return (
     <article className="flex h-full flex-col rounded-2xl border border-line bg-white">
       {product.image_url && (
@@ -164,6 +174,27 @@ function ProductCard({ product }) {
         <h3 className="text-base leading-snug tracking-[-0.01em]">{product.name}</h3>
         {product.description && (
           <p className="mt-1 line-clamp-2 text-sm text-muted">{product.description}</p>
+        )}
+        {hasMoreDetails(product) && (
+          <div>
+            <button
+              type="button"
+              onClick={() => setDetails(true)}
+              aria-label={`More details about ${product.name}`}
+              className="-ml-1 mt-1 inline-flex min-h-11 items-center px-1 text-sm font-bold text-primary hover:underline"
+            >
+              More details
+            </button>
+            <Dialog open={details} onClose={() => setDetails(false)} title={product.name} wide>
+              {product.image_url && <img src={product.image_url} alt="" className="mb-5 aspect-[16/9] w-full rounded-xl object-cover" />}
+              <RichText doc={product.description_rich} />
+              <div className="mt-6 flex justify-end">
+                <Button variant="outline" onClick={() => setDetails(false)}>
+                  Close
+                </Button>
+              </div>
+            </Dialog>
+          </div>
         )}
         <ul className="mt-4 divide-y divide-line border-t border-line">
           {product.variants.map((variant) => (

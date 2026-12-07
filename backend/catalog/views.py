@@ -5,6 +5,7 @@ The café endpoint (browse) needs an approved café. Everything is limited to th
 whose address the request came in on: another wholesaler's ids simply return 404.
 """
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -36,6 +37,10 @@ ADMIN = [IsAuthenticated, IsTenantAdmin]
 
 class CatalogImportThrottle(ApplyUserThrottle):
     scope = "catalog_import_user"
+
+
+class ImageUploadThrottle(ApplyUserThrottle):
+    scope = "image_upload_user"
 
 
 def _context(request) -> dict:
@@ -158,6 +163,25 @@ def product_restore_view(request, pk):
     return _out(
         ProductSerializer, request, services.restore_product(request, _product(request, pk))
     )
+
+
+@api_view(["POST", "DELETE"])
+@permission_classes(ADMIN)
+@throttle_classes([ImageUploadThrottle])
+def product_image_view(request, pk):
+    """POST a file (form field "file") to replace the product photo; DELETE to remove it."""
+    product = _product(request, pk)
+    if request.method == "DELETE":
+        product = services.remove_product_image(request, product)
+    else:
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise ValidationError({"file": "Choose an image to upload."})
+        try:
+            product = services.set_product_image(request, product, upload)
+        except DjangoValidationError as error:
+            raise ValidationError({"file": error.messages}) from error
+    return _out(ProductSerializer, request, product)
 
 
 @api_view(["POST"])
