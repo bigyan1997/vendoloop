@@ -25,6 +25,13 @@ docker run -d --name vendoloop-db --restart unless-stopped \
 
 After that it starts by itself. If it's stopped: `docker start vendoloop-db`.
 
+Redis (background jobs: regular orders and cutoff locks). Port 6380, because 6379 is used by
+another project:
+
+```bash
+docker run -d --name vendoloop-redis --restart unless-stopped -p 127.0.0.1:6380:6379 redis:7-alpine
+```
+
 ### 2. Backend (inside the virtual environment)
 
 All Python packages live in `backend/.venv`, never system-wide.
@@ -51,7 +58,7 @@ npm install
 
 ## Every day
 
-Two terminals:
+Two terminals (four with background jobs):
 
 ```bash
 # Terminal 1: API
@@ -64,6 +71,22 @@ python manage.py runserver 8001
 cd frontend
 npm run dev
 ```
+
+Background jobs (only needed when you want regular orders made and orders locked at cutoff):
+
+```bash
+# Terminal 3: worker (does the jobs)
+cd backend && source .venv/bin/activate
+celery -A config worker -l info
+```
+
+```bash
+# Terminal 4: beat (starts the jobs on time: 1:00 am and every 5 minutes)
+cd backend && source .venv/bin/activate
+celery -A config beat -l info
+```
+
+Or make regular orders once, by hand: `python manage.py generate_standing_orders`.
 
 Open http://localhost:5174. The page shows "API status: ok" when everything is connected.
 Vite forwards `/api/*` to Django on 8001, the same way Vercel will forward it to Railway in production.

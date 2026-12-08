@@ -34,7 +34,7 @@ from common.time import sydney_now
 from pricing.selectors import prices_for
 from tenants.services import take_order_number
 
-from . import emails, selectors
+from . import emails, selectors, signals
 from .models import MAX_QUANTITY, Order, OrderLine
 
 MAX_LINES = 200
@@ -468,18 +468,36 @@ def add_line(request, order: Order, variant_id: int, quantity: int, *, as_office
 
 
 @transaction.atomic
-def cancel_order(request, order: Order, *, reason: str) -> Order:
+def cancel_order(
+    request, order: Order, *, reason: str, source: str = "office", notify: bool = True
+) -> Order:
+    """Cancel an order. The office does this; regular orders also do it when a customer skips
+    a week or pauses (source "skip" / "pause", and no email: they did it themselves).
+    `request` is None for jobs."""
     order = Order.objects.select_for_update().get(pk=order.pk)
     _check_open(order)
+    user = request.user if request is not None else None
     order.status = Order.Status.CANCELLED
     order.cancelled_at = timezone.now()
-    order.cancelled_by = request.user
+    order.cancelled_by = user if user is not None and user.is_authenticated else None
     order.cancel_reason = reason.strip()
     order.save(
         update_fields=["status", "cancelled_at", "cancelled_by", "cancel_reason", "updated_at"]
     )
-    _record_change(request, order, "order.cancelled", True, reason=order.cancel_reason)
-    transaction.on_commit(lambda: emails.order_cancelled(order.pk))
+    audit.record(
+        "order.cancelled",
+        tenant=order.tenant,
+        actor=user,
+        target=order,
+        request=request,
+        number=order.number,
+        by_office=source == "office",
+        source=source,
+        reason=order.cancel_reason,
+    )
+    signals.order_cancelled.send(sender=Order, order=order, source=source)
+    if notify:
+        transaction.on_commit(lambda: emails.order_cancelled(order.pk))
     return order
 
 
@@ -499,5 +517,122 @@ def mark_delivered(request, order: Order) -> Order:
     return order
 
 
-# TODO(standing): a Celery beat job sets status=LOCKED when locks_at passes and builds the
-# production lists. Until then Order.shown_status reports Locked from locks_at.
+# --- Orders made from standing orders ("regular orders") ---------------------------------------
+#
+# Called by the standing module (its nightly job and template edits). Different rules from a
+# customer placing an order, agreed 08/12/2026:
+# - Products that can't be ordered any more, or whose cutoff has passed, are left out (the
+#   standing module tells the customer); if nothing is left, no order is made.
+# - Below the minimum: made anyway and flagged (below_minimum) for the office.
+# - Never touch a line after its cutoff.
+
+
+@dataclass
+class Generated:
+    order: Order | None
+    unavailable: list[QuoteLine]  # left out because they can't be ordered any more
+
+
+def _flag_minimum(order: Order) -> None:
+    minimum = selectors.minimum_order(order.customer)
+    below = minimum > 0 and selectors.date_total(order.customer, order.delivery_date) < minimum
+    if below != order.below_minimum:
+        order.below_minimum = below
+        order.save(update_fields=["below_minimum", "updated_at"])
+
+
+@transaction.atomic
+def create_generated_order(
+    standing_order, *, scheduled_for: date, delivery_date: date, lines: list[tuple[int, int]]
+) -> Generated:
+    customer = standing_order.customer
+    q = quote(customer, delivery_date, lines)
+    keep = [line for line in q.lines if not line.problem]
+    unavailable = [line for line in q.lines if line.problem == "unavailable"]
+    if not keep:
+        return Generated(None, unavailable)
+    tenant = customer.tenant
+    order = Order.objects.create(
+        tenant=tenant,
+        number=take_order_number(tenant),
+        customer=customer,
+        delivery_date=delivery_date,
+        reference=standing_order.reference,
+        note=standing_order.note,
+        placed_by=None,
+        placed_by_name="Regular order",
+        placed_by_staff=False,
+        subtotal=q.subtotal,
+        gst=q.gst,
+        total=q.total,
+        payment_terms_days=selectors.payment_terms_days(customer),
+        locks_at=max(line.lock_at for line in keep),
+        standing_order=standing_order,
+        scheduled_for=scheduled_for,
+    )
+    OrderLine.objects.bulk_create([_new_line(order, line) for line in keep])
+    _flag_minimum(order)
+    audit.record(
+        "order.generated",
+        tenant=tenant,
+        target=order,
+        number=order.number,
+        delivery_date=delivery_date.isoformat(),
+        total=str(order.total),
+        left_out=[line.variant_id for line in unavailable],
+    )
+    return Generated(order, unavailable)
+
+
+@transaction.atomic
+def sync_generated_order(order: Order, lines: list[tuple[int, int]]) -> Order | None:
+    """Bring a generated order in line with its edited template ("every week"). Lines past
+    their cutoff stay exactly as they are. Returns None if the order ended up cancelled
+    (nothing left on it)."""
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if not order.is_open:
+        return order
+    now = sydney_now()
+    wanted = dict(lines)
+    live = {line.variant_id: line for line in order.lines.filter(removed_at__isnull=True)}
+    changed = False
+    for variant_id, line in live.items():
+        if line.lock_at <= now:
+            continue
+        if variant_id not in wanted:
+            line.removed_at = timezone.now()
+            line.save(update_fields=["removed_at", "updated_at"])
+            changed = True
+        elif wanted[variant_id] != line.quantity:
+            _reprice(order, line, wanted[variant_id])
+            line.save()
+            changed = True
+    new = [(vid, qty) for vid, qty in lines if vid not in live]
+    if new:
+        q = quote(order.customer, order.delivery_date, new, exclude=order)
+        for line_q in q.lines:
+            if not line_q.problem:
+                _new_line(order, line_q).save()
+                changed = True
+    if not changed:
+        return order
+    if not order.lines.filter(removed_at__isnull=True).exists():
+        cancel_order(
+            None, order, reason="Regular order changed: nothing left for this day.",
+            source="template", notify=False,
+        )  # fmt: skip
+        return None
+    _recalculate(order)
+    _flag_minimum(order)
+    audit.record("order.synced", tenant=order.tenant, target=order, number=order.number)
+    return order
+
+
+def lock_due_orders(tenant) -> int:
+    """Save "Locked" on orders whose cutoffs have all passed. Safe to run any time, as often
+    as you like. TODO(phase2): build the supplier production lists here too."""
+    return (
+        Order.objects.for_tenant(tenant)
+        .filter(status=Order.Status.SUBMITTED, locks_at__lte=sydney_now())
+        .update(status=Order.Status.LOCKED, updated_at=timezone.now())
+    )

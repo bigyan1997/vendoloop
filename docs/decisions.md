@@ -4,6 +4,25 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 08/12/2026
 
+**Regular orders (standing orders).** Agreed rules: below the minimum, the order is still
+made and flagged to the office (missing a regular delivery is worse than a small order);
+pausing cancels upcoming orders that haven't reached a cutoff and resuming makes them again;
+customers can skip one week until its first cutoff; no email for each generated order (only
+when products had to be left out); on screen it's called "Regular order". Orders are made
+14 days ahead so customers can see and change them like any order.
+
+**Celery + Redis added** for the nightly job and the 5-minute lock job, as planned. Redis is
+also the cache when `REDIS_URL` is set. Locally Redis runs on port 6380 (6379 is used by
+another project).
+
+**Holidays live in `tenants`**, next to delivery days, because both normal ordering and
+regular orders use them. The wholesaler chooses to skip a holiday delivery or move it to the
+next delivery day.
+
+**`orders` tells `standing` about cancellations with a Django signal**
+(`orders.signals.order_cancelled`), so `orders` never imports `standing` and the modules
+don't depend on each other in a circle.
+
 **Imports take Excel (.xlsx) as well as CSV.** Wholesalers keep their lists in Excel, and
 saving as CSV is where things go wrong (codes lose leading zeros, accents garble). New
 libraries: `openpyxl` (reads and writes .xlsx; already planned for the inbox) and

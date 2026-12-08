@@ -44,7 +44,15 @@ phase 3; their page limits are Starter 3, Pro unlimited.
 | `minimum_order` | Smallest order per customer per delivery day, ex GST. `0` = none (default) |
 | `payment_terms_days` | Invoice terms for orders on account, 0 to 90 days. Default 14 |
 | `orders_email` | Where "New order" emails go. Empty = the owner and staff |
+| `holiday_rule` | What happens to a regular order that falls on a holiday: `skip` (default) or `next_day` (moved to the next delivery day) |
 | `next_order_number` | The next order number (starts at 1001). Only `services.take_order_number()` changes it, with the row locked |
+
+### `TenantHoliday`
+
+`date` + optional `name` (80 characters), unique per wholesaler, up to 200. No orders can be
+placed for a holiday (it disappears from the delivery days), and regular orders follow
+`holiday_rule`. Selectors: `holiday_dates(tenant, start, end)`, `holidays_for_admin(tenant)`.
+Services: `add_holiday`, `remove_holiday`.
 
 ### `TenantModel` (in `common/models.py`)
 
@@ -104,8 +112,10 @@ Vercel rewrite exists.
 | POST, DELETE | `/api/v1/tenant-settings/cover` | Owner only (2FA on, 30 an hour) | Same for the landing cover photo (up to 5 MB). Returns `{cover_url}` |
 | GET | `/api/v1/tenant-settings/landing` | Owner or staff (2FA on) | The landing page fields (`landing_*`) |
 | PATCH | `/api/v1/tenant-settings/landing` | Owner only (2FA on) | Any of the `landing_*` fields. Text is trimmed; delivery-area rows left completely empty are dropped. Audit-logged (`tenant.landing.updated`, with which fields changed) |
-| GET | `/api/v1/tenant-settings/ordering` | Owner or staff (2FA on) | The default cutoff, `delivery_weekdays`, `minimum_order`, `payment_terms_days`, `orders_email` |
+| GET | `/api/v1/tenant-settings/ordering` | Owner or staff (2FA on) | The default cutoff, `delivery_weekdays`, `minimum_order`, `payment_terms_days`, `orders_email`, `holiday_rule` |
 | PATCH | `/api/v1/tenant-settings/ordering` | Owner only (2FA on) | Any of those, e.g. `{"default_cutoff_days_before": 1, "default_cutoff_time": "14:00", "delivery_weekdays": [0, 2, 4], "minimum_order": "80.00"}`. Delivery days are saved sorted. Audit-logged |
+| GET, POST | `/api/v1/tenant-settings/holidays` | GET owner or staff, POST owner only (2FA on) | `[{id, date, name}]` / add `{date, name}`. A date already there returns `holiday_exists`. Audit-logged |
+| DELETE | `/api/v1/tenant-settings/holidays/{id}` | Owner only (2FA on) | Remove one. Audit-logged |
 | GET | `/api/v1/tenant-settings/branding` | Owner or staff (2FA on) | `{"brand_color": "#2F6B3A"}`, or `""` for Vendoloop orange |
 | PATCH | `/api/v1/tenant-settings/branding` | Owner only (2FA on) | Only `#RRGGBB` is accepted. Audit-logged (`tenant.branding.updated`). Logo upload comes with Cloudinary |
 | GET | `/api/v1/tenant-settings/overview` | Owner or staff (2FA on) | The admin dashboard: `plan`, `usage` (`customers`, `products`, `price_lists`, `admin_users`, `pages`: `{used, limit}`, `null` = unlimited), `attention` (`pending_customers`, `open_invitations`), `customers` (pending / approved / rejected, plus `paused` = approved ones on hold), `products` (shown / hidden / archived) |

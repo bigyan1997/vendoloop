@@ -63,6 +63,7 @@ jobs:
           DJANGO_ALLOWED_HOSTS: .vendoloop.com.au
           JWT_SIGNING_KEY: ci-only-jwt-key-0123456789abcdefghijklmnopqrstuvwxyz0123
           FIELD_ENCRYPTION_KEY: Y2ktb25seS1maWVsZC1rZXktMDEyMzQ1Njc4OWFiY2Q=
+          REDIS_URL: redis://localhost:6379/0
         run: .venv/bin/python manage.py check --deploy --fail-level WARNING --settings=config.settings.prod
       - name: Security lint (bandit)
         run: .venv/bin/bandit -q -c pyproject.toml -r .

@@ -24,6 +24,8 @@ backend/
   accounts/         people (User), cafés (Customer), Membership + roles, audit log
   catalog/          suppliers, categories, products, variants (SKU, price, GST), Excel/CSV import
   pricing/          price lists + quantity breaks, groups, prices for one café, get_price()
+  orders/           cart, checkout, orders, the cutoff lock job
+  standing/         regular orders: weekly template, nightly generation, pause, skip
 frontend/
   src/              React (JavaScript) + Tailwind
 docs/               these notes
@@ -75,3 +77,18 @@ wholesaler can't see another's rows.
 - The database stores UTC. Business rules use **Sydney time** via `common/time.py`.
 - Money is `Decimal`, never float. Prices are ex GST; GST is calculated per line in
   `common/money.py`, and GST-free items are supported.
+
+## Background jobs
+
+Celery runs jobs outside web requests, with Redis as the message queue (and the cache). The
+worker and the scheduler (beat) are separate processes from the same code. Schedules are in
+Sydney time (`CELERY_BEAT_SCHEDULE` in `config/settings/base.py`):
+
+| Job | When |
+|---|---|
+| Make regular orders for the next 14 days (`standing`) | 1:00 am |
+| Save "locked" on orders past their first cutoff (`orders`) | Every 5 minutes |
+
+Jobs go wholesaler by wholesaler and only touch that wholesaler's data. Production refuses to
+start without `REDIS_URL` (startup check `common.E002`). Tests run jobs straight away, with no Redis.
+

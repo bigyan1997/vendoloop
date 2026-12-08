@@ -58,3 +58,5 @@ export function initials(name) {
     .map((w) => w[0].toUpperCase())
     .join('')
 }
+
+export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']

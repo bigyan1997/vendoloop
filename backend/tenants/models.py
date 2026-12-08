@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from common.models import TenantModel
 from common.richtext import empty_doc
 from common.validators import validate_abn, validate_au_phone
 
@@ -84,6 +85,15 @@ class Tenant(models.Model):
     default_cutoff_time = models.TimeField(
         default=time(14, 0), help_text="Sydney time on that day, e.g. 14:00."
     )
+
+    # Holidays (TenantHoliday): a delivery on one is skipped or moved to the next delivery day.
+    class HolidayRule(models.TextChoices):
+        SKIP = "skip", "Skip that delivery"
+        NEXT_DAY = "next_day", "Move it to the next delivery day"
+
+    holiday_rule = models.CharField(
+        max_length=10, choices=HolidayRule.choices, default=HolidayRule.SKIP
+    )
     # Ordering (orders module). TODO(phase2): delivery zones replace delivery_weekdays.
     delivery_weekdays = models.JSONField(
         default=default_delivery_weekdays,
@@ -140,3 +150,20 @@ class Tenant(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class TenantHoliday(TenantModel):
+    """A day the wholesaler doesn't deliver (public holiday, closed). No orders for that day;
+    standing orders follow Tenant.holiday_rule."""
+
+    date = models.DateField()
+    name = models.CharField(max_length=80, blank=True, help_text="e.g. Christmas Day")
+
+    class Meta:
+        ordering = ["date"]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "date"], name="tenant_holiday_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.date} {self.name}"

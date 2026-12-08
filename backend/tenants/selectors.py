@@ -1,6 +1,8 @@
 """Reads. Other apps may call these."""
 
-from .models import Tenant
+from datetime import date
+
+from .models import Tenant, TenantHoliday
 
 
 def get_active_tenant_by_slug(slug: str) -> Tenant | None:
@@ -88,3 +90,21 @@ def admin_overview(tenant: Tenant) -> dict:
         "customers": cafes,
         "products": product_counts(tenant),
     }
+
+
+def holiday_dates(tenant: Tenant, start: date, end: date) -> set[date]:
+    """The wholesaler's holidays from start to end (both included): no deliveries."""
+    return set(
+        TenantHoliday.objects.for_tenant(tenant)
+        .filter(date__gte=start, date__lte=end)
+        .values_list("date", flat=True)
+    )
+
+
+def holidays_for_admin(tenant: Tenant):
+    return TenantHoliday.objects.for_tenant(tenant)
+
+
+def active_tenants():
+    """Every live wholesaler: for jobs that run across all of them (one at a time)."""
+    return Tenant.objects.filter(is_active=True).order_by("pk")

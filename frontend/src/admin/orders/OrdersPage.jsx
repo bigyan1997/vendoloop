@@ -176,7 +176,11 @@ function OrderRow({ order }) {
         {order.reference && <span className="block text-sm text-muted">Ref {order.reference}</span>}
       </td>
       <td className="px-3 py-3">
-        <Badge tone={status.tone}>{status.label}</Badge>
+        <span className="flex flex-wrap gap-1">
+          <Badge tone={status.tone}>{status.label}</Badge>
+          {order.standing_order && <Badge tone="brand">Regular</Badge>}
+          {order.below_minimum && order.status !== 'cancelled' && <Badge tone="warning">Under minimum</Badge>}
+        </span>
       </td>
       <td className="px-3 py-3 tabular-nums">{order.line_count}</td>
       <td className="px-3 py-3 text-sm">

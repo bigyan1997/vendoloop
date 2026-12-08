@@ -61,6 +61,11 @@ function CustomerNav({ width }) {
           </NavLink>
         </li>
         <li>
+          <NavLink to="/regular-orders" className={link}>
+            Regular orders
+          </NavLink>
+        </li>
+        <li>
           <NavLink to="/cart" className={link} aria-label={`Cart, ${cart?.count || 0} ${cart?.count === 1 ? 'product' : 'products'}`}>
             Cart
             {cart?.count > 0 && (

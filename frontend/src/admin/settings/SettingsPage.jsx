@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { apiPatch } from '../../shared/api'
+import { apiDelete, apiPatch, apiPost } from '../../shared/api'
 import { isOwner, useAuth } from '../../shared/auth'
 import Alert from '../../shared/components/Alert'
 import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
 import ImageUpload from '../../shared/components/ImageUpload'
-import { CheckboxField, Loading, PageHeader, Section } from '../../shared/components/ui'
-import { cutoffText, money, parsePrice } from '../../shared/format'
+import { CheckboxField, Loading, PageHeader, Section, SelectField } from '../../shared/components/ui'
+import { cutoffText, longDay, money, parsePrice, sydneyToday } from '../../shared/format'
 import { brandOnDark, useTenant } from '../../shared/tenant'
 import useApi from '../../shared/useApi'
 import { ErrorAlert } from '../pricing/shared'
@@ -17,6 +17,7 @@ export default function SettingsPage() {
   const { me } = useAuth()
   const owner = isOwner(me)
   const ordering = useApi('tenant-settings/ordering')
+  const holidays = useApi('tenant-settings/holidays')
   const branding = useApi('tenant-settings/branding')
   const { tenant, update } = useTenant()
 
@@ -42,6 +43,15 @@ export default function SettingsPage() {
           {ordering.status === 'loading' && <Loading />}
           {ordering.status === 'error' && <ErrorAlert error={ordering.error} />}
           {ordering.status === 'ready' && <TermsForm key={JSON.stringify(ordering.data)} settings={ordering.data} canEdit={owner} onSaved={ordering.setData} />}
+        </Section>
+
+        <Section
+          title="Holidays"
+          intro="Days you don’t deliver, like Christmas Day. Customers can’t choose them, and regular orders that fall on one follow the rule under Delivery days."
+        >
+          {holidays.status === 'loading' && <Loading />}
+          {holidays.status === 'error' && <ErrorAlert error={holidays.error} />}
+          {holidays.status === 'ready' && <Holidays list={holidays.data} canEdit={owner} onChanged={holidays.reload} />}
         </Section>
 
         <Section title="Brand colour" intro="Replaces Vendoloop orange on buttons and links across your ordering site. Pick a colour dark enough for white text on it to be easy to read.">
@@ -135,6 +145,7 @@ function TermsForm({ settings, canEdit, onSaved }) {
   const [minimum, setMinimum] = useState(Number(settings.minimum_order) > 0 ? settings.minimum_order : '')
   const [terms, setTerms] = useState(String(settings.payment_terms_days))
   const [email, setEmail] = useState(settings.orders_email)
+  const [holidayRule, setHolidayRule] = useState(settings.holiday_rule)
   const [state, setState] = useState({ busy: false, error: null })
   const minimumValue = minimum.trim() === '' ? '0.00' : parsePrice(minimum)
   const termsValid = /^\d{1,2}$/.test(terms) && Number(terms) <= 90
@@ -153,6 +164,7 @@ function TermsForm({ settings, canEdit, onSaved }) {
           minimum_order: minimumValue,
           payment_terms_days: Number(terms),
           orders_email: email.trim(),
+          holiday_rule: holidayRule,
         }),
       )
     } catch (error) {
@@ -207,6 +219,15 @@ function TermsForm({ settings, canEdit, onSaved }) {
           error={fields.orders_email}
           className="sm:col-span-2"
         />
+        <SelectField
+          label="When a regular order falls on a holiday"
+          disabled={!canEdit}
+          value={holidayRule}
+          onChange={(e) => setHolidayRule(e.target.value)}
+          options={HOLIDAY_RULES}
+          error={fields.holiday_rule}
+          className="sm:col-span-2"
+        />
       </div>
       {canEdit && (
         <div className="flex justify-end">
@@ -216,6 +237,75 @@ function TermsForm({ settings, canEdit, onSaved }) {
         </div>
       )}
     </form>
+  )
+}
+
+const HOLIDAY_RULES = [
+  { value: 'skip', label: 'Skip that delivery' },
+  { value: 'next_day', label: 'Move it to the next delivery day' },
+]
+
+function Holidays({ list, canEdit, onChanged }) {
+  const [date, setDate] = useState('')
+  const [name, setName] = useState('')
+  const [state, setState] = useState({ busy: false, error: null })
+  const [today] = useState(sydneyToday)
+
+  async function run(action) {
+    setState({ busy: true, error: null })
+    try {
+      await action()
+      setState({ busy: false, error: null })
+      onChanged()
+      return true
+    } catch (error) {
+      setState({ busy: false, error })
+      return false
+    }
+  }
+
+  async function add(event) {
+    event.preventDefault()
+    if (await run(() => apiPost('tenant-settings/holidays', { date, name: name.trim() }))) {
+      setDate('')
+      setName('')
+    }
+  }
+
+  const fields = state.error?.fieldErrors?.() || {}
+  const upcoming = list.filter((h) => h.date >= today)
+  return (
+    <div className="flex flex-col gap-5">
+      {state.error && !Object.keys(fields).length && <ErrorAlert error={state.error} />}
+      {upcoming.length === 0 ? (
+        <p className="text-sm text-muted">No holidays coming up.</p>
+      ) : (
+        <ul className="divide-y divide-line rounded-xl border border-line">
+          {upcoming.map((h) => (
+            <li key={h.id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
+              <span>
+                <span className="font-bold text-ink">{longDay(h.date)}</span>
+                {h.name && <span className="ml-2 text-muted">{h.name}</span>}
+              </span>
+              {canEdit && (
+                <Button variant="outline" busy={state.busy} onClick={() => run(() => apiDelete(`tenant-settings/holidays/${h.id}`))}>
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <form onSubmit={add} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <Field label="Date" type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} error={fields.date} />
+          <Field label="Name (optional)" placeholder="Christmas Day" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} error={fields.name} className="sm:flex-1" />
+          <Button type="submit" busy={state.busy} disabled={!date}>
+            Add holiday
+          </Button>
+        </form>
+      )}
+    </div>
   )
 }
 

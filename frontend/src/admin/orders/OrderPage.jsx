@@ -48,7 +48,9 @@ function Order({ order, onChange }) {
         title={order.customer_name}
         intro={
           <>
-            <Badge tone={status.tone}>{status.label}</Badge> <span className="ml-1">Delivery {longDay(order.delivery_date)}</span>
+            <Badge tone={status.tone}>{status.label}</Badge> {order.standing_order && <Badge tone="brand">Regular order</Badge>}{' '}
+            {order.below_minimum && order.status !== 'cancelled' && <Badge tone="warning">Under minimum</Badge>}{' '}
+            <span className="ml-1">Delivery {longDay(order.delivery_date)}</span>
           </>
         }
         actions={

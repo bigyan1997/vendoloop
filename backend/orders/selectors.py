@@ -7,6 +7,7 @@ from django.db.models import Count, Prefetch, Q, QuerySet, Sum
 
 from common.time import sydney_datetime, sydney_now, sydney_today
 from tenants.models import Tenant
+from tenants.selectors import holiday_dates
 
 from .models import Order, OrderLine
 
@@ -43,12 +44,14 @@ def payment_terms_days(customer) -> int:
 
 
 def delivery_dates(tenant: Tenant, *, count: int = 12) -> list[date]:
-    """The next `count` delivery days from today (Sydney), on the wholesaler's weekdays.
-    Whether a product can still make a date depends on its cutoff (checked per line)."""
+    """The next `count` delivery days from today (Sydney), on the wholesaler's weekdays and
+    not on their holidays. Whether a product can still make a date depends on its cutoff
+    (checked per line)."""
     days, day = [], sydney_today()
     last = day + timedelta(days=MAX_DAYS_AHEAD)
+    holidays = holiday_dates(tenant, day, last)
     while len(days) < count and day <= last:
-        if day.weekday() in tenant.delivery_weekdays:
+        if day.weekday() in tenant.delivery_weekdays and day not in holidays:
             days.append(day)
         day += timedelta(days=1)
     return days
@@ -64,8 +67,10 @@ def order_by(tenant: Tenant, day: date):
 
 def is_delivery_date(tenant: Tenant, day: date) -> bool:
     today = sydney_today()
-    return today <= day <= today + timedelta(days=MAX_DAYS_AHEAD) and (
-        day.weekday() in tenant.delivery_weekdays
+    return (
+        today <= day <= today + timedelta(days=MAX_DAYS_AHEAD)
+        and day.weekday() in tenant.delivery_weekdays
+        and not holiday_dates(tenant, day, day)
     )
 
 
@@ -211,3 +216,16 @@ def customer_order_stats(customer) -> dict:
         "count": orders.exclude(status=Order.Status.CANCELLED).count(),
         "last_ordered_at": last.created_at if last else None,
     }
+
+
+def generated_orders(standing_order, *, upcoming: bool = False, include_cancelled: bool = True):
+    """Orders made from one standing order. upcoming = open ones from today on."""
+    orders = Order.objects.for_tenant(standing_order.tenant).filter(standing_order=standing_order)
+    if upcoming:
+        orders = orders.filter(
+            delivery_date__gte=sydney_today(),
+            status__in=[Order.Status.SUBMITTED, Order.Status.LOCKED],
+        )
+    elif not include_cancelled:
+        orders = orders.exclude(status=Order.Status.CANCELLED)
+    return orders.prefetch_related("lines").order_by("delivery_date")

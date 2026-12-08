@@ -29,6 +29,7 @@ def test_defaults_to_one_day_before_at_2pm(client, tenant):
         "minimum_order": "0.00",  # off
         "payment_terms_days": 14,
         "orders_email": "",
+        "holiday_rule": "skip",  # a delivery on a holiday is skipped
     }
 
 
@@ -98,3 +99,28 @@ def test_delivery_days_are_in_tenant_config(client, tenant):
     tenant.save()
     data = client.get("/api/v1/tenant-config", HTTP_HOST=f"{tenant.slug}.localhost").json()
     assert data["delivery_weekdays"] == [0, 2]
+
+
+HOLIDAYS = "/api/v1/tenant-settings/holidays"
+
+
+def test_owner_adds_and_removes_holidays_staff_can_only_look(client, tenant):
+    from datetime import timedelta
+
+    from common.time import sydney_today
+
+    day = (sydney_today() + timedelta(days=20)).isoformat()
+    owner = staff_api(client, tenant, role=Role.TENANT_OWNER)
+    created = owner.post(HOLIDAYS, {"date": day, "name": "Christmas Day"})
+    assert created.status_code == 201
+    assert owner.post(HOLIDAYS, {"date": day}).json()["code"] == "holiday_exists"
+    assert [h["date"] for h in owner.get(HOLIDAYS).json()] == [day]
+
+    staff = staff_api(client, tenant)
+    assert staff.get(HOLIDAYS).status_code == 200
+    assert staff.post(HOLIDAYS, {"date": day}).status_code == 403
+
+    other = staff_api(client, TenantFactory(), role=Role.TENANT_OWNER)
+    assert other.get(HOLIDAYS).json() == []
+    assert other.delete(f"{HOLIDAYS}/{created.json()['id']}").status_code == 404
+    assert owner.delete(f"{HOLIDAYS}/{created.json()['id']}").status_code == 204

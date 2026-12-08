@@ -17,6 +17,7 @@ as the code they describe, so they should always match `main`.
 | [modules/accounts.md](modules/accounts.md) | People, cafés (customers), memberships and roles, passwords, audit log |
 | [modules/pricing.md](modules/pricing.md) | Price lists and quantity breaks, customer groups, prices for one café, `get_price()` |
 | [modules/orders.md](modules/orders.md) | Cart, checkout, orders, delivery days, minimum order, statuses, office changes, emails |
+| [modules/standing.md](modules/standing.md) | Regular orders: the weekly template, the nightly job, holidays, pause and skip |
 | [modules/pages.md](modules/pages.md) | A wholesaler's own website pages (About us, FAQs…): rich-text content, menu, photos, plan limit |
 | [modules/marketing.md](modules/marketing.md) | Vendoloop's own website: homepage, pricing, the waitlist ("Start free trial") |
 

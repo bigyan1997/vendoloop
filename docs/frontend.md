@@ -119,8 +119,9 @@ orders · Cart (count)**:
 | Address | Shows |
 |---|---|
 | `/cart` | The cart: delivery day buttons (the next 12 delivery days, with what's already ordered that day), each product with a stepper, its price for that quantity and its cutoff ("order or change by …"), or **"Too late for Tue 08/12"** (struck-through price, not counted). Summary: subtotal ex GST, GST, total, the minimum ("Add $17.50 more" or "Minimum reached"), reference and note, payment terms, **Place order** (disabled until everything is fine). Prices come from `orders/quote` a moment after each change |
-| `/orders` | Upcoming / Past, grouped by delivery day ("2 orders, one delivery") |
-| `/orders/<number>` | One order: each product with a stepper and **Save quantity** until its cutoff (then "Locked"), **Remove** (not on the last product), removed products, totals, **Order more for this day** (sets the cart to that day), same-delivery orders, and **Need to cancel?** with the wholesaler's phone and email |
+| `/orders` | Upcoming / Past, grouped by delivery day ("2 orders, one delivery"); orders made from a regular order carry a **Regular order** tag |
+| `/regular-orders` | **Regular orders**: one card per weekday with its products and the orders already made; **Set up a regular order** (choose a day, start from the cart, search and add, quantities, reference, note), change it "every week", **Pause** / **Resume** |
+| `/orders/<number>` | One order: each product with a stepper and **Save quantity** until its cutoff (then "Locked"), **Remove** (not on the last product), removed products, totals, **Order more for this day** (sets the cart to that day), same-delivery orders, and **Need to cancel?** with the wholesaler's phone and email. A regular order's delivery shows **Skip this delivery** until its first cutoff |
 
 **These checks only choose a page. The server enforces every rule:** a pending café calling
 the catalogue API directly still gets 403.
@@ -142,9 +143,9 @@ shown once). The API refuses admin calls without it anyway.
 |---|---|
 | `/admin` | Dashboard: **orders for today and tomorrow** (orders, customers, total ex GST), cafés waiting for approval, open invitations, plan usage (cafés, products, price lists, admin users) against the limits |
 | `/admin/orders` | Orders grouped by delivery day (count, customers and total ex GST per day): **Upcoming / Today / Tomorrow / Past / All**, status filter, search (order number, customer, reference), `?customer=<id>` for one customer, **Export CSV** of what's shown. Filters are in the address, so links open the right view |
-| `/admin/orders/<number>` | One order: **Change** quantity, **Remove**, **Add product** (search the catalogue; at the customer's price), flags (changed after cutoff, late removal), removed products, totals, who placed it (and "Your team" when placed with View as customer), reference, note, terms, same-delivery orders, **Cancel order** (reason required, emailed) and **Mark delivered** (from the delivery day) |
+| `/admin/orders/<number>` | One order: **Change** quantity, **Remove**, **Add product** (search the catalogue; at the customer's price), flags (changed after cutoff, late removal, **Regular order**, **Under minimum**), removed products, totals, who placed it (and "Your team" when placed with View as customer), reference, note, terms, same-delivery orders, **Cancel order** (reason required, emailed) and **Mark delivered** (from the delivery day) |
 | `/admin/cafes` | Customers by status, a quick search (name, contact, email, phone, suburb, postcode, ABN, reference code), a folding filter panel (state, type, price list, group, privacy group, ordering paused, last signed in), **Export CSV** of exactly what's shown, **Add a customer** |
-| `/admin/cafes/<id>` | One customer: approve or decline, **View as customer**, edit details (incl. reference code and type), their latest **orders**, pause/resume ordering, **their own minimum order and payment terms** (empty = your defaults), privacy groups, the people who order + **Invite someone** |
+| `/admin/cafes/<id>` | One customer: approve or decline, **View as customer**, edit details (incl. reference code and type), their latest **orders**, their **regular orders** (pause/resume), pause/resume ordering, **their own minimum order and payment terms** (empty = your defaults), privacy groups, the people who order + **Invite someone** |
 | `/admin/cafe-types` | Customer types (the wholesaler's own list) |
 | `/admin/privacy-groups` | Privacy groups, with how many products and customers each has |
 | `/admin/products` | Products (in catalogue / archived), category and "who sees it" filters, search by name or SKU, **Import** from Excel or CSV, and **CSV export in the import format** (edit in Excel, import back) |
@@ -156,7 +157,7 @@ shown once). The API refuses admin calls without it anyway.
 | `/admin/pages` | Their own pages: status, where each is shown, **View** (published pages, new tab), up/down to change the menu order, plan usage ("3 of 10 pages"), **New page** (hidden at the limit, with a note) |
 | `/admin/pages/new`, `/admin/pages/<id>` | The page editor: title, address (filled in from the title until you change it), Draft/Published, top menu / footer, then the **rich-text editor** and an **Edit / Preview** switch. Photos can be added once the page is created. Leaving with unsaved changes asks first. Staff see it read-only |
 | `/admin/landing` | The landing page's cover photo and words: small line, headline, intro, about, delivery areas (add/remove rows), phone and email, plus **View your page** (`/welcome`). Staff see it read-only |
-| `/admin/settings` | Default order cutoff with a worked example; **delivery days, minimum order, payment terms and where new-order emails go**; brand colour with a live preview and a contrast warning. Staff see them read-only |
+| `/admin/settings` | Default order cutoff with a worked example; **delivery days, minimum order, payment terms, where new-order emails go and what a regular order does on a holiday**; **holidays** (add a date and name, remove); brand colour with a live preview and a contrast warning. Staff see them read-only |
 | `/admin/account` | Change password, new backup codes (needs an app code), signed-in devices (sign out one or all others) |
 | `/admin/pricing/cafes` | Every café with its price list and group (change them right in the table) |
 | `/admin/pricing/cafes/<id>` | One café: list and group, prices just for them, and a **price check** showing the price and which of the four rules set it |

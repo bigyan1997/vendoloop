@@ -11,3 +11,12 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 TURNSTILE_SECRET_KEY = "test-secret"  # nosec B105
 # Development switches rate limits off; tests switch them back on so the limits are tested.
 RATE_LIMITS_ENABLED = True
+# Jobs run straight away inside the test, with no Redis; the cache never touches Redis.
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_BROKER_URL = "memory://"
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "vendoloop_cache",
+    }
+}

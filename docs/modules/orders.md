@@ -26,6 +26,7 @@ The cart itself lives in the browser until the order is placed (see "The cart" b
 | `locks_at` | The earliest cutoff among its lines: when the order starts showing as Locked |
 | `cancelled_at/by`, `cancel_reason` | Set by the office. The reason is emailed to the customer |
 | `delivered_at/by` | Set by the office from the delivery day onwards |
+| `standing_order`, `scheduled_for`, `below_minimum` | Set on orders made from a regular order (see [standing.md](standing.md)). `below_minimum`: made under the minimum and flagged to the office |
 
 ### `OrderLine`
 
@@ -51,9 +52,9 @@ removed lines). Adding the same product again adds to the quantity.
 | Delivered | Marked delivered by the office | No | No |
 | Cancelled | Cancelled by the office, with a reason | No | No |
 
-**Locked is worked out on the fly** (`Order.shown_status`: submitted and `locks_at` has passed)
-until the standing-orders job saves it at cutoff (`TODO(standing)` in `services.py`). Filters
-and the API already treat both the same way.
+**Locked is shown on the fly** (`Order.shown_status`: submitted and `locks_at` has passed),
+and the job `orders.tasks.lock_due_orders` (every 5 minutes) saves it. Filters and the API
+treat both the same way.
 
 ## Functions to call
 
@@ -62,7 +63,8 @@ and the API already treat both the same way.
 `date_total(customer, day)`, `orders_for_customer`, `order_for_customer`,
 `orders_for_admin(tenant, date_from, date_to, status, customer_id, search)`,
 `order_for_admin`, `same_delivery(order)`, `order_summary(tenant)` (dashboard),
-`customer_order_stats(customer)`.
+`customer_order_stats(customer)`, `usuals(customer)`, `generated_orders(standing_order)`.
+Holiday dates (`tenants.TenantHoliday`) are never delivery dates.
 
 **Services** (writes, all in a transaction, all audit-logged):
 
@@ -72,7 +74,9 @@ and the API already treat both the same way.
 | `place_order(request, customer, delivery_date, lines, reference, note)` | Checks everything again, takes the next number, saves, emails |
 | `change_quantity(request, order, line, qty, as_office)` | New quantity, **priced again at today's price for the new quantity** (so quantity breaks apply) |
 | `remove_line(...)` / `add_line(...)` | Remove one product / add one (or more of one already there) |
-| `cancel_order(request, order, reason)` | Office only. Emails the customer |
+| `cancel_order(request, order, reason, source, notify)` | Office only (or a regular order's skip/pause). Emails the customer unless `notify=False`. Sends the `order_cancelled` signal |
+| `create_generated_order`, `sync_generated_order` | Used by `standing` to make and update orders from a regular order |
+| `lock_due_orders(tenant)` | Saves `locked` once the first cutoff has passed (the 5-minute job) |
 | `mark_delivered(request, order)` | Office only, from the delivery day |
 
 `as_office=True` is the wholesaler's team in the admin; `False` is the customer (or staff

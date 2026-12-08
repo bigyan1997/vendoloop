@@ -17,6 +17,7 @@ class OrderingSettingsSerializer(serializers.ModelSerializer):
             "minimum_order",
             "payment_terms_days",
             "orders_email",
+            "holiday_rule",
         ]
 
     def validate_delivery_weekdays(self, value):
@@ -90,3 +91,9 @@ class BrandingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Tenant
         fields = ["brand_color"]
+
+
+class HolidaySerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    date = serializers.DateField()
+    name = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")

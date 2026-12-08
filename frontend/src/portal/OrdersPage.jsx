@@ -93,6 +93,7 @@ function OrderRow({ order }) {
           <p className="flex flex-wrap items-center gap-2">
             <span className="text-lg font-extrabold text-ink">Order #{order.number}</span>
             <Badge tone={status.tone}>{status.label}</Badge>
+            {order.standing_order && <Badge tone="brand">Regular order</Badge>}
           </p>
           <p className="mt-1 text-sm text-muted">
             {order.line_count} {plural('product', 'products')(order.line_count)}

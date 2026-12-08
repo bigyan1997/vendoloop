@@ -37,3 +37,7 @@ if not FIELD_ENCRYPTION_KEY:  # noqa: F405
 # Rate limits off while testing locally (sign in, apply, reset passwords as often as you
 # like). Turn them on to try them out: RATE_LIMITS=on in backend/.env.
 RATE_LIMITS_ENABLED = env.bool("RATE_LIMITS", default=False)
+
+# Background jobs use the local Redis container on port 6380 (see README). The cache stays in
+# the database unless REDIS_URL is set, so the site works even when Redis isn't running.
+CELERY_BROKER_URL = env("REDIS_URL", default="") or "redis://localhost:6380/0"

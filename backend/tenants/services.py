@@ -2,7 +2,9 @@
 
 from django.db import transaction
 
-from .models import Plan, Tenant
+from common.errors import DomainError
+
+from .models import Plan, Tenant, TenantHoliday
 
 DEFAULT_PLAN_CODE = "growth"
 
@@ -130,3 +132,42 @@ def take_order_number(tenant: Tenant) -> int:
     number = locked.next_order_number
     Tenant.objects.filter(pk=tenant.pk).update(next_order_number=F("next_order_number") + 1)
     return number
+
+
+# --- Holidays ---------------------------------------------------------------------------------
+
+
+class HolidayExists(DomainError):
+    code = "holiday_exists"
+    default_message = "That day is already a holiday."
+
+
+MAX_HOLIDAYS = 200
+
+
+def add_holiday(request, tenant: Tenant, *, day, name: str = "") -> TenantHoliday:
+    """A day with no deliveries. Orders already placed for it aren't changed: the office
+    sees them and decides (cancel or move); regular orders follow the holiday rule."""
+    from accounts import audit
+
+    holidays = TenantHoliday.objects.for_tenant(tenant)
+    if holidays.filter(date=day).exists():
+        raise HolidayExists()
+    if holidays.count() >= MAX_HOLIDAYS:
+        raise HolidayExists(f"Up to {MAX_HOLIDAYS} holidays. Remove some past ones first.")
+    holiday = TenantHoliday.objects.create(tenant=tenant, date=day, name=name.strip())
+    audit.record(
+        "tenant.holiday.added", tenant=tenant, actor=request.user, target=holiday,
+        request=request, date=day.isoformat(), name=holiday.name,
+    )  # fmt: skip
+    return holiday
+
+
+def remove_holiday(request, holiday: TenantHoliday) -> None:
+    from accounts import audit
+
+    audit.record(
+        "tenant.holiday.removed", tenant=holiday.tenant, actor=request.user, target=holiday,
+        request=request, date=holiday.date.isoformat(),
+    )  # fmt: skip
+    holiday.delete()  # a setting, not business data: removing it is fine

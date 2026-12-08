@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { apiPatch } from '../../shared/api'
+import { apiPatch, apiPost } from '../../shared/api'
 import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
-import { Badge, Loading, Section } from '../../shared/components/ui'
-import { longDay, money, parsePrice, plural } from '../../shared/format'
+import { Badge, ConfirmDialog, Loading, Section } from '../../shared/components/ui'
+import { longDay, money, parsePrice, plural, shortDay } from '../../shared/format'
 import { ORDER_STATUS } from '../../shared/orders'
 import useApi from '../../shared/useApi'
 import { ErrorAlert } from '../pricing/shared'
@@ -153,6 +153,76 @@ export function RecentOrders({ cafe }) {
           ))}
         </ul>
       )}
+    </Section>
+  )
+}
+
+// A customer's regular (standing) orders: what's ordered each week, and pause/resume.
+// To change the products, use View as customer (same screen the customer uses).
+export function RegularOrders({ cafe }) {
+  const standing = useApi(`standing/admin/customers/${cafe.id}`)
+  const [pausing, setPausing] = useState(null)
+  const list = standing.data?.standing_orders || []
+  const base = `standing/admin/customers/${cafe.id}`
+
+  return (
+    <Section title="Regular orders" intro="Made automatically two weeks ahead. To change the products, use View as customer › Regular orders.">
+      {standing.status === 'loading' && <Loading />}
+      {standing.status === 'error' && <ErrorAlert error={standing.error} />}
+      {standing.status === 'ready' && list.length === 0 && <p className="text-[15px] text-muted">None set up.</p>}
+      {list.length > 0 && (
+        <ul className="flex flex-col gap-3">
+          {list.map((s) => (
+            <li key={s.id} className="rounded-xl border border-line p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="flex items-center gap-2">
+                  <span className="font-extrabold text-ink">Every {s.weekday_name}</span>
+                  <Badge tone={s.active ? 'success' : 'warning'}>{s.active ? 'On' : 'Paused'}</Badge>
+                </p>
+                {s.active ? (
+                  <Button variant="outline" onClick={() => setPausing(s)}>
+                    Pause
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    onClick={async () => {
+                      await apiPost(`${base}/${s.id}/resume`, {})
+                      standing.reload()
+                    }}
+                  >
+                    Resume
+                  </Button>
+                )}
+              </div>
+              <p className="mt-2 text-sm text-body">{s.lines.map((l) => `${l.quantity} × ${l.product_name} (${l.variant_name})`).join(' · ')}</p>
+              {s.upcoming.length > 0 && (
+                <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                  <span className="text-muted">Coming up:</span>
+                  {s.upcoming.map((o) => (
+                    <Link key={o.number} to={`/admin/orders/${o.number}`} className="font-bold text-primary hover:underline">
+                      {shortDay(o.delivery_date)} #{o.number}
+                    </Link>
+                  ))}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ConfirmDialog
+        open={pausing !== null}
+        onClose={() => setPausing(null)}
+        title={pausing ? `Pause ${cafe.business_name}’s ${pausing.weekday_name} order?` : ''}
+        confirmLabel="Pause"
+        onConfirm={async () => {
+          await apiPost(`${base}/${pausing.id}/pause`, {})
+          setPausing(null)
+          standing.reload()
+        }}
+      >
+        Upcoming orders that haven’t reached a cutoff are cancelled and no new ones are made until it’s resumed. Nothing is deleted.
+      </ConfirmDialog>
     </Section>
   )
 }

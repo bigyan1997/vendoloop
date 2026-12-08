@@ -9,8 +9,13 @@ from accounts.permissions import IsTenantAdmin, IsTenantOwner
 from accounts.throttling import ApplyUserThrottle
 
 from . import services
-from .selectors import admin_overview, logo_url, tenant_config
-from .serializers import BrandingSerializer, LandingSerializer, OrderingSettingsSerializer
+from .selectors import admin_overview, holidays_for_admin, logo_url, tenant_config
+from .serializers import (
+    BrandingSerializer,
+    HolidaySerializer,
+    LandingSerializer,
+    OrderingSettingsSerializer,
+)
 
 
 @api_view(["GET"])
@@ -112,3 +117,32 @@ def cover_view(request):
 def overview_view(request):
     """For the admin dashboard: what needs attention and how much of the plan is used."""
     return Response(admin_overview(request.tenant))
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated, _ReadAdminWriteOwner])
+def holidays_view(request):
+    """Days with no deliveries, from today on: [{id, date, name}]. POST {date, name}."""
+    from common.time import sydney_today
+
+    tenant = request.tenant
+    if request.method == "POST":
+        serializer = HolidaySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        holiday = services.add_holiday(
+            request, tenant, day=serializer.validated_data["date"],
+            name=serializer.validated_data["name"],
+        )  # fmt: skip
+        return Response(HolidaySerializer(holiday).data, status=status.HTTP_201_CREATED)
+    upcoming = holidays_for_admin(tenant).filter(date__gte=sydney_today())
+    return Response(HolidaySerializer(upcoming, many=True).data)
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated, _ReadAdminWriteOwner])
+def holiday_view(request, pk):
+    holiday = holidays_for_admin(request.tenant).filter(pk=pk).first()
+    if holiday is None:
+        raise NotFound()
+    services.remove_holiday(request, holiday)
+    return Response(status=status.HTTP_204_NO_CONTENT)

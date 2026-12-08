@@ -14,3 +14,6 @@ pillow==13.0.0
 openpyxl==3.1.5
 et-xmlfile==2.0.0
 defusedxml==0.7.1
+# Background jobs: standing orders each night, locking orders at cutoff (see config/celery.py).
+celery[redis]==5.7.0
+redis==8.2.0

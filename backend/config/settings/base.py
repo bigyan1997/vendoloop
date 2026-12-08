@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "pricing",
     "pages",
     "orders",
+    "standing",
     "marketing",
 ]
 
@@ -177,11 +178,44 @@ TURNSTILE_SECRET_KEY = env("TURNSTILE_SECRET_KEY", default="")
 
 # Shared cache in Postgres (rate-limit counters, one-time codes). Works across several
 # server processes without Redis. TODO(standing): move to Redis when it's added.
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
-        "LOCATION": "vendoloop_cache",
+# --- Redis and background jobs (Celery) -------------------------------------------------------
+# Redis carries the job queue and, when set, the cache (rate-limit counters, breach checks).
+# Production must set REDIS_URL (checked at startup, common/checks.py).
+REDIS_URL = env("REDIS_URL", default="")
+
+if REDIS_URL:
+    CACHES = {
+        "default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}
     }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "vendoloop_cache",
+        }
+    }
+
+from celery.schedules import crontab  # noqa: E402
+
+CELERY_BROKER_URL = REDIS_URL or "memory://"
+CELERY_TIMEZONE = "Australia/Sydney"  # the schedule below is in Sydney time
+CELERY_ENABLE_UTC = True
+CELERY_TASK_DEFAULT_QUEUE = "default"
+CELERY_TASK_ACKS_LATE = (
+    True  # a job that crashes mid-way is run again (every job is safe to repeat)
+)
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_TIME_LIMIT = 15 * 60
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BEAT_SCHEDULE = {
+    "generate-standing-orders": {
+        "task": "standing.tasks.generate_standing_orders",
+        "schedule": crontab(hour=1, minute=0),  # 1:00 am Sydney
+    },
+    "lock-orders-at-cutoff": {
+        "task": "orders.tasks.lock_due_orders",
+        "schedule": crontab(minute="*/5"),
+    },
 }
 
 # --- Login tokens -------------------------------------------------------------------------

@@ -84,6 +84,11 @@ off while `DEBUG` is off, so a settings mistake can't ship a live site without t
 - **Rate limits:** placing orders 60 an hour per person, price checks 600 an hour.
 - **Every change is audit-logged** (placed, changed, removed, added, cancelled, delivered,
   with who did it and whether it was the office).
+- **Regular orders** follow the same rules: generated orders are priced and checked by the
+  server, never touch a line past its cutoff, and the nightly job runs one wholesaler at a
+  time. Customers only see and change their own (tested, including another wholesaler).
+- **Redis is required in production** (startup check `common.E002`). Keep it private to
+  Railway's network with a password in `REDIS_URL`; it holds no secrets, only queued jobs and cache.
 
 ## Vendoloop's website (waitlist form)
 

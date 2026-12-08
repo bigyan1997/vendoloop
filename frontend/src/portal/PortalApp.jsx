@@ -10,6 +10,7 @@ import LandingPage from './LandingPage'
 import LoginPage from './LoginPage'
 import OrderPage from './OrderPage'
 import OrdersPage from './OrdersPage'
+import RegularOrdersPage from './RegularOrdersPage'
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './PasswordPages'
 import StatusPage from './StatusPage'
 
@@ -36,6 +37,7 @@ export default function PortalApp() {
       <Route path="/cart" element={<CustomerOnly page={<CartPage />} />} />
       <Route path="/orders" element={<CustomerOnly page={<OrdersPage />} />} />
       <Route path="/orders/:number" element={<CustomerOnly page={<OrderPage />} />} />
+      <Route path="/regular-orders" element={<CustomerOnly page={<RegularOrdersPage />} />} />
       <Route path="/admin/*" element={<AdminOnly />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

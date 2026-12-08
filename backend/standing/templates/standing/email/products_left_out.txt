@@ -1,0 +1,14 @@
+{% autoescape off %}Your regular order for {{ day }}: some products weren't added
+Hi,
+
+Your regular {{ weekday }} order with {{ tenant.name }} for {{ day }} {% if order %}is in, but{% else %}wasn't made, because{% endif %} these products aren't available to order any more:
+{% for name in names %}
+- {{ name }}{% endfor %}
+
+{% if order %}See the order and add something else if you need to:{% else %}You can update your regular order here:{% endif %}
+{{ link }}
+
+If you have questions, please contact {{ tenant.name }}.
+
+{{ tenant.name }}
+{% endautoescape %}

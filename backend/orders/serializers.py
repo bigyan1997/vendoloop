@@ -63,7 +63,7 @@ class OrderListSerializer(serializers.ModelSerializer):
         fields = [
             "id", "number", "customer", "customer_name", "delivery_date", "status", "reference",
             "subtotal", "gst", "total", "line_count", "placed_by_name", "placed_by_staff",
-            "created_at", "locks_at",
+            "created_at", "locks_at", "standing_order", "scheduled_for", "below_minimum",
         ]  # fmt: skip
 
     def get_line_count(self, order) -> int:
@@ -76,13 +76,22 @@ class OrderSerializer(OrderListSerializer):
     same_delivery = serializers.SerializerMethodField()
     cancelled_by = serializers.SerializerMethodField()
     delivered_by = serializers.SerializerMethodField()
+    skip_until = serializers.SerializerMethodField()
 
     class Meta(OrderListSerializer.Meta):
         fields = [
             *OrderListSerializer.Meta.fields,
             "note", "payment_terms_days", "lines", "removed_lines", "same_delivery",
             "cancelled_at", "cancelled_by", "cancel_reason", "delivered_at", "delivered_by",
+            "skip_until",
         ]  # fmt: skip
+
+    def get_skip_until(self, order) -> str | None:
+        """A regular order's delivery can be skipped by the customer until this moment (its
+        first cutoff). None for other orders and closed ones."""
+        if order.standing_order_id is None or not order.is_open:
+            return None
+        return order.earliest_lock.isoformat()
 
     def _lines(self, order, lines):
         return LineSerializer(lines, many=True, context={"order": order}).data

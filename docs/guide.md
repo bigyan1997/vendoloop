@@ -115,7 +115,9 @@ Your site is `http://<slug>.localhost:5174`. Signed-out visitors land on your la
 - **Ordering & branding**: your default order cutoff (e.g. 1 day before at 2:00 pm, with a
   worked example); **delivery days** (Monday to Friday to start), **minimum order** per
   delivery day (ex GST, empty = none), **payment terms** in days (14 to start), and an email
-  for new orders (empty = owner and staff); brand colour (live preview, warns if text would be
+  for new orders (empty = owner and staff); what happens to a **regular order on a holiday**
+  (skip it, or move it to the next delivery day); **holidays** (dates you don't deliver:
+  customers can't choose them); brand colour (live preview, warns if text would be
   hard to read), logo.
 - **My account**: change password, new backup codes, signed-in devices (sign out one or all).
 
@@ -145,6 +147,13 @@ Your site is `http://<slug>.localhost:5174`. Signed-out visitors land on your la
    they contact you (your phone and email are shown). **Order more for this day** starts a
    top-up order for the same day.
 
+7. **Regular orders** (menu): set up the same order for the same day every week. Choose the
+   day, add products (or **Start with what's in my cart**), save. Orders for the next two
+   weeks appear straight away in My orders, tagged **Regular order**, and a new one is made
+   every night. Change one week by editing that order as usual; change **every week** on the
+   Regular orders page. **Skip this delivery** on an order (until its cutoff), or **Pause**
+   the whole regular order (upcoming orders are cancelled; **Resume** brings them back).
+
 Demo tip: it's easiest to show at a moment when tomorrow's cutoff hasn't passed (before
 2:00 pm with the default cutoff), or pick a day further out.
 
@@ -162,6 +171,12 @@ Demo tip: it's easiest to show at a moment when tomorrow's cutoff hasn't passed 
 - **Mark delivered** from the delivery day.
 - **Ordering for a customer** (e.g. they phone in): **View as customer** from their page,
   add products, cart, **Place order for …**. The order shows "Your team".
+- **Regular order** tags orders made from a customer's regular order; **Under minimum**
+  means it was made below the minimum (never refused, so a regular delivery isn't missed).
+  A customer's page shows their regular orders, with **Pause** / **Resume**. Cancelling one
+  week's order counts as skipping that week.
+- New regular orders appear every night at 1:00 am, and orders show **Locked** once their
+  cutoff passes. Both need the background jobs running (see the README).
 - In development, the order emails are printed in Terminal 1.
 
 ## 10. Vendoloop's own website (http://localhost:5174)
@@ -198,8 +213,7 @@ audit log. Details: [security.md](security.md).
 
 ## What's next
 
-1. **Standing orders**: weekly templates, nightly generation, the job that locks orders at
-   cutoff, late-removal fees (needs Redis and Celery).
+1. The rest of phase 1: late-removal fees, and polishing the customer and admin screens.
 2. Then phase 2: production lists for suppliers, Excel/CSV/email to cart, delivery zones.
 
 Before launch: a permanent home for uploaded pictures (Railway volume or Cloudinary), and the

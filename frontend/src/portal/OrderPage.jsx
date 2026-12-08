@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { apiDelete, apiPatch } from '../shared/api'
+import { apiDelete, apiPatch, apiPost } from '../shared/api'
 import Alert from '../shared/components/Alert'
 import Button from '../shared/components/Button'
 import QtyStepper from '../shared/components/QtyStepper'
@@ -41,6 +41,10 @@ function Order({ order, onChange, contact }) {
   const status = ORDER_STATUS[order.status]
   const open = isOpen(order)
   const changeable = order.lines.some((l) => l.can_change)
+  const [skipping, setSkipping] = useState(false)
+  // The server says until when; past that it refuses anyway.
+  const [loadedAt] = useState(() => Date.now())
+  const canSkip = open && order.skip_until && new Date(order.skip_until).getTime() > loadedAt
 
   function orderMore() {
     cart.setDate(order.delivery_date)
@@ -68,6 +72,7 @@ function Order({ order, onChange, contact }) {
           <h1 className="mt-1 text-3xl sm:text-4xl">{longDay(order.delivery_date)}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-2 text-[15px] text-muted">
             <Badge tone={status.tone}>{status.label}</Badge>
+            {order.standing_order && <Badge tone="brand">Regular order</Badge>}
             Placed {auDateTime(order.created_at)}
             {order.placed_by_name && ` by ${order.placed_by_name}`}
             {order.placed_by_staff && ' (the wholesaler’s team)'}
@@ -84,8 +89,37 @@ function Order({ order, onChange, contact }) {
               Order more for this day
             </Button>
           )}
+          {canSkip && (
+            <Button variant="outline" onClick={() => setSkipping(true)}>
+              Skip this delivery
+            </Button>
+          )}
         </div>
       </div>
+      {order.standing_order && open && (
+        <div className="mt-5">
+          <Alert tone="info">
+            This order was made from your{' '}
+            <Link to="/regular-orders" className="font-bold underline underline-offset-2">
+              regular order
+            </Link>
+            . Changes here are for this week only.
+            {canSkip && ` You can skip it until ${auDateTime(order.skip_until)}.`}
+          </Alert>
+        </div>
+      )}
+      <ConfirmDialog
+        open={skipping}
+        onClose={() => setSkipping(false)}
+        title="Skip this delivery?"
+        confirmLabel="Skip this week"
+        onConfirm={async () => {
+          onChange(await apiPost(`standing/orders/${order.number}/skip`, {}))
+          setSkipping(false)
+        }}
+      >
+        Order #{order.number} for {longDay(order.delivery_date)} is cancelled. Your regular order carries on the week after.
+      </ConfirmDialog>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
