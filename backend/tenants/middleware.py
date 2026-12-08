@@ -8,8 +8,9 @@ from .selectors import get_active_tenant_by_slug
 
 
 def tenant_slug_from_host(host: str, platform_domain: str) -> str | None:
-    """'acme.vendoloop.com.au' -> 'acme'. The platform domain itself, or any other host,
-    gives None. Raises Http404 for nested subdomains like 'a.b.vendoloop.com.au'."""
+    """'acme.vendoloop.com.au' -> 'acme'. The platform domain itself (with or without
+    'www.'), or any other host, gives None. Raises Http404 for nested subdomains like
+    'a.b.vendoloop.com.au'."""
     domain, _port = split_domain_port(host)
     domain = domain.lower()
     suffix = "." + platform_domain.lower()
@@ -18,6 +19,8 @@ def tenant_slug_from_host(host: str, platform_domain: str) -> str | None:
     slug = domain[: -len(suffix)]
     if "." in slug:
         raise Http404("No wholesaler at this address.")
+    if slug == "www":  # www.vendoloop.com.au is Vendoloop's own site ("www" is reserved)
+        return None
     return slug
 
 

@@ -6,8 +6,8 @@ for local development (`<slug>` is a wholesaler's subdomain, e.g. `northside`).
 **Built:** the wholesaler's admin (orders, customers, products, prices, website, team,
 settings) and the customer side (landing page, applying, signing in, catalogue with their own
 prices, cart, placing and changing orders, order emails).
-**Not built yet:** standing orders (and the job that locks orders at cutoff), the marketing
-site, billing. See "What's next" at the end.
+Vendoloop's own website (homepage, pricing, "Start free trial" waitlist, log in) is section 10.
+**Not built yet:** standing orders (and the job that locks orders at cutoff), billing. See "What's next" at the end.
 
 ## Before you start
 
@@ -161,6 +161,25 @@ Demo tip: it's easiest to show at a moment when tomorrow's cutoff hasn't passed 
   add products, cart, **Place order for …**. The order shows "Your team".
 - In development, the order emails are printed in Terminal 1.
 
+## 10. Vendoloop's own website (http://localhost:5174)
+
+The main address, with no wholesaler in front, is Vendoloop's own website.
+
+- **Homepage:** the menu links scroll to Features, How it works and Integrations. Things not
+  built yet say "On the way". On a phone, the menu is behind the **Menu** button.
+- **Pricing** (`/pricing`): the three plans, add-ons, the full comparison and questions.
+  **Start free trial** on a plan opens the form with that plan chosen; **Talk to us** on Pro
+  also ticks "I'd like a walkthrough".
+- **Start free trial** (`/start`) and **Book a demo** (`/start?demo=1`): a wholesaler fills
+  in their business details. They get a thank-you email and you get "New waitlist entry"
+  (both printed in Terminal 1 in development). See every entry in the Django admin
+  (http://localhost:8001/django-admin/ → **Waitlist**), where you can set its status and add
+  notes. Then create their account with `create_tenant` (see "Before you start").
+- **Log in** (`/login`): type `northside` and it takes you to Northside's own sign-in page.
+- A wrong wholesaler address (e.g. http://nosuch.localhost:5174) says "No wholesaler at this
+  address".
+- To change any words or prices on the website: `frontend/src/marketing/content.js`.
+
 ## Security, in one paragraph
 
 Every wholesaler's data is kept apart and tested both ways; owners and staff need two-factor;
@@ -173,8 +192,7 @@ audit log. Details: [security.md](security.md).
 
 1. **Standing orders**: weekly templates, nightly generation, the job that locks orders at
    cutoff, late-removal fees (needs Redis and Celery).
-2. **Marketing site**: Vendoloop's own homepage, pricing, sign-up.
-3. Then phase 2: production lists for suppliers, Excel/CSV/email to cart, delivery zones.
+2. Then phase 2: production lists for suppliers, Excel/CSV/email to cart, delivery zones.
 
 Before launch: a permanent home for uploaded pictures (Railway volume or Cloudinary), and the
 rest of [security.md](security.md) "Still to do before launch".

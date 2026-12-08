@@ -10,14 +10,35 @@ On load the app calls `GET /api/v1/tenant-config`:
 - **A wholesaler's address** (`bakehouse.vendoloop.com.au`, in dev `bakehouse.localhost:5174`):
   their ordering portal, in their brand colour (`--brand` replaces Vendoloop orange) with their
   name in the tab. Vendoloop appears only as "Powered by VENDOLOOP" (white-label rule).
-- **Vendoloop's own address** (404 from tenant-config): the marketing site (a placeholder for now).
+- **Vendoloop's own address** (`vendoloop.com.au` or `www.`; tenant-config answers 404 with
+  `code: "platform_site"`): Vendoloop's own website (`src/marketing/`).
+- **A wholesaler address that doesn't exist** (any other 404): "No wholesaler at this
+  address", with a link to the main site's Log in page.
+
+The website and the portal are loaded separately (`React.lazy` in `App.jsx`): a café never
+downloads the website, and a visitor to the website never downloads the portal or admin.
+
+## Vendoloop's own website (`src/marketing/`)
+
+| Address | Page |
+|---|---|
+| `/` | Homepage: hero with a product preview, "built for", 6 features, how it works, sales band, integrations, final call to action |
+| `/pricing` | The three plans, add-ons, full comparison table, questions |
+| `/start` | "Start free trial" form (the waitlist). `?plan=growth` picks the plan, `?demo=1` ticks "I'd like a walkthrough" |
+| `/login` | "Find your ordering site": type `northside`, go to `northside.vendoloop.com.au/login`. Nothing is looked up |
+| `/privacy`, `/terms` | Short notices until the real policy and terms are written |
+
+**All the words and plan details are in `marketing/content.js`.** Things not built yet carry
+`soon: true`, which shows an "On the way" tag; remove it when the feature ships. Prices and
+limits there must match "Plans and prices" in [modules/marketing.md](modules/marketing.md). No made-up testimonials, logos or numbers.
 
 ## Folders
 
 ```
 src/
   App.jsx               picks marketing site or wholesaler portal
-  marketing/            Vendoloop's own site
+  marketing/            Vendoloop's own website: home, pricing, start (waitlist), log in,
+                        legal. content.js = all the words and plans
   portal/               the café portal: sign-in, status pages, catalogue, cart (cart.jsx),
                         my orders, one order; CustomerLayout = header with the menu + footer
   admin/                the wholesaler admin (/admin): layout, dashboard, two-factor setup.

@@ -1,0 +1,12 @@
+{% autoescape off %}Thanks for your interest in Vendoloop
+Hi {{ entry.contact_name }},
+
+Thanks for telling us about {{ entry.business_name }}. We're opening Vendoloop to wholesalers in small groups, so we can set each one up properly.
+
+We'll be in touch at this address to set up your account{% if entry.wants_demo %} and find a time for a walkthrough{% endif %}. Your 14-day free trial of Growth starts when your account is ready, and no card is needed.
+
+If you didn't ask for this, you can ignore this email and we won't contact you again.
+
+Vendoloop
+{{ platform_url }}
+{% endautoescape %}

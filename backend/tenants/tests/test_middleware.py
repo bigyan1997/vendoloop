@@ -16,6 +16,11 @@ def test_platform_domain_and_other_hosts_have_no_tenant():
     assert tenant_slug_from_host("127.0.0.1", "localhost") is None
 
 
+def test_www_is_the_platform_site():
+    assert tenant_slug_from_host("www.vendoloop.com.au", "vendoloop.com.au") is None
+    assert tenant_slug_from_host("WWW.localhost:5174", "localhost") is None
+
+
 def test_nested_subdomains_are_rejected():
     with pytest.raises(Http404):
         tenant_slug_from_host("a.b.vendoloop.com.au", "vendoloop.com.au")

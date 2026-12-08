@@ -46,3 +46,13 @@ def test_empty_branding_comes_back_as_null(client):
 def test_root_domain_has_no_tenant_config(client):
     response = client.get("/api/v1/tenant-config", HTTP_HOST="localhost")
     assert response.status_code == 404
+    # The frontend shows Vendoloop's own site only for this code...
+    assert response.json()["code"] == "platform_site"
+
+
+@pytest.mark.django_db
+def test_unknown_wholesaler_address_is_not_the_platform_site(client):
+    # ...and "no wholesaler here" for a mistyped address.
+    response = client.get("/api/v1/tenant-config", HTTP_HOST="nobody.localhost")
+    assert response.status_code == 404
+    assert b"platform_site" not in response.content

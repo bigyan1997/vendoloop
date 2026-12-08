@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { ApiError, apiGet } from './api'
 
 // Which wholesaler's site this is, from GET /api/v1/tenant-config (looked up by the address).
-// status: 'loading', 'ready' (with `tenant`), 'none' (root domain / no such wholesaler), 'error'.
+// status: 'loading', 'ready' (with `tenant`), 'none' (Vendoloop's own site),
+// 'unknown' (a wholesaler address that doesn't exist), 'error'.
 const TenantContext = createContext(null)
 
 export function TenantProvider({ children }) {
@@ -15,8 +16,9 @@ export function TenantProvider({ children }) {
         setState({ status: 'ready', tenant })
       })
       .catch((error) => {
-        const none = error instanceof ApiError && error.status === 404
-        setState({ status: none ? 'none' : 'error', tenant: null })
+        const notFound = error instanceof ApiError && error.status === 404
+        const status = !notFound ? 'error' : error.code === 'platform_site' ? 'none' : 'unknown'
+        setState({ status, tenant: null })
       })
   }, [])
 

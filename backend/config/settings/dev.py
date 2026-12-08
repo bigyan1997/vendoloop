@@ -1,7 +1,7 @@
 """Local development settings."""
 
 from .base import *  # noqa: F403
-from .base import REST_FRAMEWORK
+from .base import REST_FRAMEWORK, WAITLIST_NOTIFY_EMAIL
 
 DEBUG = True
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", ".localhost"]
@@ -19,6 +19,8 @@ REFRESH_COOKIE = {**REFRESH_COOKIE, "secure": False}  # noqa: F405
 DEVICE_COOKIE = {**DEVICE_COOKIE, "secure": False}  # noqa: F405
 TENANT_URL_TEMPLATE = "http://{slug}.localhost:5174"
 PLATFORM_URL = "http://localhost:5174"
+# Website waitlist alerts: printed in the terminal like every dev email.
+WAITLIST_NOTIFY_EMAIL = WAITLIST_NOTIFY_EMAIL or "team@vendoloop.test"
 # Cloudflare's documented test secret: every check passes. Never use in production.
 # Safe: public test key.
 TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA"  # nosec B105

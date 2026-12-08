@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "pricing",
     "pages",
     "orders",
+    "marketing",
 ]
 
 # Our own user model: logs in with email. See accounts/models.py.
@@ -159,6 +160,8 @@ THROTTLE_RATES = {
     "image_upload_user": "30/h",
     "order_place_user": "60/h",
     "order_quote_user": "600/h",
+    "waitlist_ip": "10/h",
+    "waitlist_email": "3/h",
 }
 
 # Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.
@@ -225,3 +228,6 @@ EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.smtp.Ema
 TENANT_URL_TEMPLATE = env("TENANT_URL_TEMPLATE", default="https://{slug}.vendoloop.com.au")
 # Vendoloop's own site (also hosts the Continue with Google callback)
 PLATFORM_URL = env("PLATFORM_URL", default="https://vendoloop.com.au")
+
+# Where "new waitlist entry" alerts from the website go (the Vendoloop team). Empty = none.
+WAITLIST_NOTIFY_EMAIL = env("WAITLIST_NOTIFY_EMAIL", default="")

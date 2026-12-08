@@ -70,6 +70,16 @@ subdomain (including any email or marketing tools on it) works over https.
 - **Every change is audit-logged** (placed, changed, removed, added, cancelled, delivered,
   with who did it and whether it was the office).
 
+## Vendoloop's website (waitlist form)
+
+- Turnstile bot check (fails closed), a hidden honeypot field, the `X-Requested-With` header,
+  and rate limits (10 an hour per IP, 3 an hour per email).
+- The same answer whether an email is new or already on the list, so nobody can find out who
+  has signed up. "Log in" on the main site redirects without a lookup, for the same reason.
+- Names can't contain line breaks (they go into email subjects).
+- Entries are only visible in the Django admin (platform staff, two-factor). No IP addresses
+  or tracking are stored.
+
 ## Automatic checks on every push (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
@@ -123,3 +133,4 @@ These are repository settings, not files, so they can't be committed. In the rep
 - A persistent home for uploaded pictures (Railway volume or Cloudinary): Railway's normal disk is wiped on every deploy
 - Trusted proxy settings for Railway/Vercel (real client IP for rate limits, `X-Forwarded-Host`)
 - Turnstile production keys, Google sign-in credentials
+- A real privacy policy and terms of service (checked by a lawyer) to replace the short notices on `/privacy` and `/terms`

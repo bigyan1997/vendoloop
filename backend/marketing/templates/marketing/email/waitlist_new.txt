@@ -1,0 +1,16 @@
+{% autoescape off %}New waitlist entry: {{ entry.business_name }}
+{{ entry.business_name }} asked to join Vendoloop{% if entry.times_submitted > 1 %} (asked {{ entry.times_submitted }} times){% endif %}.
+
+Name: {{ entry.contact_name }}
+Email: {{ entry.email }}
+Phone: {{ entry.phone|default:"-" }}
+Sells: {{ entry.get_sells_display }}
+Customers: {{ entry.get_customers_display }}
+Plan: {{ entry.get_plan_display }}
+Wants a demo: {{ entry.wants_demo|yesno:"Yes,No" }}
+{% if entry.message %}
+Message:
+{{ entry.message }}
+{% endif %}
+See every entry in the Django admin, under Vendoloop website > Waitlist.
+{% endautoescape %}

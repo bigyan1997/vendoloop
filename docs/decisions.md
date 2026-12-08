@@ -2,6 +2,25 @@
 
 Newest first. Each entry says what was decided and why, so we don't argue the same thing twice.
 
+## 08/12/2026
+
+**Vendoloop's website: a waitlist, not instant sign-up (agreed with the owner).** "Start free
+trial" and "Book a demo" save a waitlist entry and email the team; the team creates each
+account by hand. *Why:* self-serve sign-up needs Stripe billing (phase 3), and early on we
+want to choose who gets in and set each wholesaler up properly.
+
+**Honest marketing.** Features and integrations that aren't built yet show an "On the way"
+tag (`soon: true` in `marketing/content.js`). No made-up testimonials, logos or numbers. The
+hero and sales-band pictures are drawn illustrations of the product, not customer data.
+
+**`www.` is the main site, and the root's `tenant-config` 404 carries `code: "platform_site"`.**
+*Why:* without the code, a mistyped wholesaler address (`nosuch.vendoloop.com.au`) showed
+Vendoloop's homepage, which is confusing; now it says "No wholesaler at this address".
+
+**"Log in" on the main site only redirects.** It turns `northside` into
+`northside.vendoloop.com.au/login` without asking the server. *Why:* a lookup would let anyone
+check which wholesalers use Vendoloop.
+
 ## 07/12/2026
 
 **Orders: the rules (agreed with the owner).**

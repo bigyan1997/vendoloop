@@ -18,7 +18,9 @@ from .serializers import BrandingSerializer, LandingSerializer, OrderingSettings
 def tenant_config_view(request):
     """Public: the frontend calls this on load to brand the page for this wholesaler."""
     if request.tenant is None:
-        raise NotFound("No wholesaler at this address.")
+        # Vendoloop's own site. The code tells the frontend to show the marketing site; an
+        # unknown wholesaler address gets a plain 404 from TenantMiddleware instead.
+        raise NotFound("No wholesaler at this address.", code="platform_site")
     return Response(tenant_config(request.tenant))
 
 
