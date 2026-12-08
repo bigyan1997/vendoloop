@@ -87,7 +87,8 @@ the request body):
 
 | Method | URL | Does |
 |---|---|---|
-| GET | `checkout` | `delivery_dates` (next 12, each with `ordered_total` already ordered that day), `minimum_order`, `payment_terms_days`, `ordering_paused`, `contact {name, phone, email}` (who to call to cancel) |
+| GET | `checkout` | `delivery_dates` (next 12, each with `ordered_total` already ordered that day and `order_by`: when most products close for it, from the wholesaler's default cutoff), `minimum_order`, `payment_terms_days`, `ordering_paused`, `contact {name, phone, email}` (who to call to cancel) |
+| GET | `usuals` | "Order again": up to 12 products this customer ordered most in the last 12 weeks, most often first, with the quantity they ordered last time: `[{variant, quantity, times}]`. Only their own orders; cancelled orders and removed lines don't count. The page shows only the ones they can still order |
 | POST | `quote` | `{delivery_date, lines: [{variant, quantity}]}` → prices, problems, totals, `minimum`, `other_orders_total`, `shortfall`, `ok`. Nothing is saved. 600 an hour |
 | GET | `?show=upcoming` (default) or `?show=past` | Their orders (upcoming = from today, not delivered) |
 | POST | (the list) | Place an order: `{delivery_date, lines, reference, note}` → 201 with the order. 60 an hour per person |

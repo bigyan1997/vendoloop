@@ -46,6 +46,8 @@ def test_approved_cafe_sees_orderable_products_by_category(client, tenant):
                             "gst_applicable": False,
                             "price": "6.50",
                             "breaks": [],
+                            "notice_days": 1,
+                            "closes_at": "14:00",
                         }
                     ],
                 }

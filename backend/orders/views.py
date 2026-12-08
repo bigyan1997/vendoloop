@@ -78,7 +78,12 @@ def checkout_view(request):
     return Response(
         {
             "delivery_dates": [
-                {"date": d.isoformat(), "ordered_total": str(totals.get(d, "0.00"))} for d in days
+                {
+                    "date": d.isoformat(),
+                    "ordered_total": str(totals.get(d, "0.00")),
+                    "order_by": selectors.order_by(tenant, d).isoformat(),
+                }
+                for d in days
             ],
             "minimum_order": str(selectors.minimum_order(customer)),
             "payment_terms_days": selectors.payment_terms_days(customer),
@@ -90,6 +95,13 @@ def checkout_view(request):
             },
         }
     )
+
+
+@api_view(["GET"])
+@permission_classes(CUSTOMER)
+def usuals_view(request):
+    """The customer's usual products and last quantities, for "Order again"."""
+    return Response(selectors.usuals(acting_customer(request)))
 
 
 @api_view(["POST"])

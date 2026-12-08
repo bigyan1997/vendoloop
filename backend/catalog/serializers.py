@@ -170,7 +170,21 @@ class BrowseVariantSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Variant
-        fields = ["id", "sku", "name", "unit", "pack_size", "gst_applicable", "price", "breaks"]
+        fields = [
+            "id", "sku", "name", "unit", "pack_size", "gst_applicable", "price", "breaks",
+            "notice_days", "closes_at",
+        ]  # fmt: skip
+
+    notice_days = serializers.SerializerMethodField()
+    closes_at = serializers.SerializerMethodField()
+
+    def get_notice_days(self, variant) -> int:
+        """Days before delivery this product closes (0 = on the day)."""
+        return cutoff_rule(variant).days_before
+
+    def get_closes_at(self, variant) -> str:
+        """The time it closes on that day, Sydney time, "HH:MM"."""
+        return cutoff_rule(variant).at.strftime("%H:%M")
 
     def _price(self, variant):
         return self.context["prices"][variant.pk]

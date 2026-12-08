@@ -174,3 +174,20 @@ def test_dashboard_counts_products_by_status(admin, tenant):
     ProductFactory(tenant=tenant, category=category, archived_at=timezone.now())
     data = admin.get("/api/v1/tenant-settings/overview").json()
     assert data["products"] == {"showing": 1, "hidden": 1, "archived": 1}
+
+
+def test_browse_shows_how_much_notice_each_product_needs(client, tenant):
+    from datetime import time
+
+    variant = VariantFactory(
+        product__category__tenant=tenant, cutoff_days_before=3, cutoff_time=time(11, 30)
+    )
+    found = [
+        v
+        for c in cafe_api(client, tenant).get(BROWSE).json()
+        for p in c["products"]
+        for v in p["variants"]
+        if v["id"] == variant.pk
+    ]
+    assert found[0]["notice_days"] == 3
+    assert found[0]["closes_at"] == "11:30"

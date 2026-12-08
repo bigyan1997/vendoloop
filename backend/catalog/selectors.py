@@ -141,7 +141,9 @@ def orderable_variants(tenant: Tenant, customer) -> QuerySet[Variant]:
 
 def browse(tenant: Tenant, customer) -> QuerySet[Category]:
     """Active categories with the products and variants this café can order."""
-    variants = orderable_variants(tenant, customer)
+    # Each variant's cutoff rule falls back to its category and the wholesaler: fetch them
+    # in the same query.
+    variants = orderable_variants(tenant, customer).select_related("product__category__tenant")
     products = (
         Product.objects.for_tenant(tenant)
         .filter(variants__in=variants)

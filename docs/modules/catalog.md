@@ -119,7 +119,7 @@ wholesaler is refused as "doesn't exist".
 | GET, POST | `privacy-groups` | Admin | `{name}`. Each comes back with `product_count` and `customer_ids` |
 | PATCH, DELETE | `privacy-groups/<id>` | Admin | Rename; delete only when no product uses it |
 | GET, PUT | `customers/<id>/privacy-groups` | Admin | `{"privacy_groups": [1, 4]}`: which groups one customer is in |
-| GET | `browse` | Approved café | Categories → products → variants. Pending/rejected: 403 |
+| GET | `browse` | Approved café | Categories → products → variants, each variant with the customer's `price`, `breaks`, and `notice_days` / `closes_at` (how many days before delivery it closes, and at what time). Pending/rejected: 403 |
 
 Create a product:
 

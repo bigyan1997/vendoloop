@@ -47,6 +47,14 @@ function Order({ order, onChange, contact }) {
     navigate('/')
   }
 
+  // Puts this order's products and quantities in the cart (replacing any amounts already
+  // there for those products). The cart re-checks prices and what can still be ordered.
+  const reorderable = order.lines.filter((l) => !l.removed_at)
+  function orderAgain() {
+    reorderable.forEach((l) => cart.setQty(l.variant, l.quantity))
+    navigate('/cart')
+  }
+
   return (
     <>
       {placed && (
@@ -65,11 +73,18 @@ function Order({ order, onChange, contact }) {
             {order.placed_by_staff && ' (the wholesaler’s team)'}
           </p>
         </div>
-        {open && (
-          <Button variant="outline" onClick={orderMore}>
-            Order more for this day
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {reorderable.length > 0 && (
+            <Button variant="outline" onClick={orderAgain}>
+              Order these again
+            </Button>
+          )}
+          {open && (
+            <Button variant="outline" onClick={orderMore}>
+              Order more for this day
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">

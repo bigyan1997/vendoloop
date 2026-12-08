@@ -101,3 +101,38 @@ export function longDay(iso) {
 export function auDay(iso) {
   return iso ? calendarDay(iso, { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
 }
+
+const SYDNEY_PARTS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Australia/Sydney',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: 'numeric',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+// A moment -> its Sydney calendar day ("2026-12-08") and clock ("2:00 pm").
+function sydneyParts(value) {
+  const parts = Object.fromEntries(SYDNEY_PARTS.formatToParts(new Date(value)).map((p) => [p.type, p.value]))
+  const h = Number(parts.hour)
+  return {
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    clock: `${h % 12 || 12}:${parts.minute} ${h < 12 ? 'am' : 'pm'}`,
+    hour: h,
+  }
+}
+
+// ISO timestamp -> "2:00 pm today", "2:00 pm tomorrow" or "2:00 pm Wed 09/12" (Sydney).
+export function deadlineText(value) {
+  const { day, clock } = sydneyParts(value)
+  if (day === sydneyToday()) return `${clock} today`
+  if (day === sydneyToday(1)) return `${clock} tomorrow`
+  return `${clock} ${shortDay(day)}`
+}
+
+// "Good morning" / "Good afternoon" / "Good evening", by the time in Sydney.
+export function greeting() {
+  const { hour } = sydneyParts(Date.now())
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+}

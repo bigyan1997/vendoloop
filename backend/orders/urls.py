@@ -6,6 +6,7 @@ urlpatterns = [
     # Customers (and staff viewing as a customer)
     path("checkout", views.checkout_view, name="order-checkout"),
     path("quote", views.quote_view, name="order-quote"),
+    path("usuals", views.usuals_view, name="order-usuals"),
     path("", views.my_orders_view, name="my-orders"),
     path("<int:number>", views.my_order_view, name="my-order"),
     path("<int:number>/lines/<int:line_id>", views.my_order_line_view, name="my-order-line"),

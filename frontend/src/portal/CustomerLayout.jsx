@@ -2,11 +2,12 @@ import PoweredBy from '../shared/components/PoweredBy'
 import PortalHeader from './PortalHeader'
 
 // The frame for every signed-in customer page: header with the menu, the page, the footer.
-export default function CustomerLayout({ children }) {
+// `wide` gives pages with side panels (the catalogue) more room on big screens.
+export default function CustomerLayout({ children, wide = false }) {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas">
-      <PortalHeader />
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+      <PortalHeader wide={wide} />
+      <main id="main" className={`mx-auto w-full flex-1 px-4 py-8 sm:px-6 ${wide ? 'max-w-[1360px]' : 'max-w-6xl'}`}>
         {children}
       </main>
       <footer className="flex justify-center border-t border-line bg-white py-6">

@@ -7,16 +7,18 @@ import TenantMark from '../shared/components/TenantMark'
 import { useTenant } from '../shared/tenant'
 import { useCart } from './cart'
 
-export default function PortalHeader() {
+// `wide` lines the header up with wide pages (the catalogue).
+export default function PortalHeader({ wide = false }) {
+  const width = wide ? 'max-w-[1360px]' : 'max-w-6xl'
   const { tenant } = useTenant()
   const { me, signOut } = useAuth()
   const viewing = me.viewing_as
   const customer = viewing ? viewing.customer : me.membership.customer
   return (
     <>
-    {viewing && <ViewAsBanner viewing={viewing} />}
+    {viewing && <ViewAsBanner viewing={viewing} width={width} />}
     <header className="border-b border-line bg-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <div className={`mx-auto flex ${width} items-center justify-between gap-4 px-4 py-3 sm:px-6`}>
         <div className="flex min-w-0 items-center gap-3">
           <TenantMark tenant={tenant} />
           <p className="truncate text-base font-extrabold tracking-[-0.02em] text-ink">
@@ -35,18 +37,18 @@ export default function PortalHeader() {
           )}
         </div>
       </div>
-      <CustomerNav />
+      <CustomerNav width={width} />
     </header>
     </>
   )
 }
 
-function CustomerNav() {
+function CustomerNav({ width }) {
   const cart = useCart()
   const link = ({ isActive }) =>
     `inline-flex min-h-11 items-center gap-2 border-b-2 px-1 text-[15px] font-bold ${isActive ? 'border-primary text-ink' : 'border-transparent text-muted hover:text-ink'}`
   return (
-    <nav aria-label="Ordering" className="mx-auto max-w-6xl px-4 sm:px-6">
+    <nav aria-label="Ordering" className={`mx-auto ${width} px-4 sm:px-6`}>
       <ul className="-mb-px flex gap-6 overflow-x-auto">
         <li>
           <NavLink to="/" end className={link}>
@@ -75,7 +77,7 @@ function CustomerNav() {
 
 // Always on screen while staff view the site as a customer, so it can't be mistaken for
 // the customer's own session.
-function ViewAsBanner({ viewing }) {
+function ViewAsBanner({ viewing, width }) {
   const { me } = useAuth()
   const [busy, setBusy] = useState(false)
 
@@ -93,7 +95,7 @@ function ViewAsBanner({ viewing }) {
 
   return (
     <div className="bg-ink text-white" role="region" aria-label="Viewing as a customer">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className={`mx-auto flex ${width} flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6`}>
         <p className="text-[15px]">
           <span className="text-xs font-bold uppercase tracking-[0.14em] text-flame">Viewing as</span>{' '}
           <span className="font-extrabold">{viewing.customer.business_name}</span>

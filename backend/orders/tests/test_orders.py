@@ -475,3 +475,53 @@ def test_owner_role_also_works(client, buyer, tenant, bread):
     order(buyer.api, (bread, 1))
     owner = staff_api(client, tenant, role=Role.TENANT_OWNER)
     assert owner.get(ADMIN).json()["results"][0]["number"] == 1001
+
+
+# --- Order again and the order-by time -----------------------------------------------------------
+
+USUALS = "/api/v1/orders/usuals"
+
+
+def test_order_again_lists_most_ordered_with_the_last_quantity(buyer, bread, cake):
+    order(buyer.api, (bread, 10), (cake, 2), when=3)
+    order(buyer.api, (bread, 12), when=4)
+
+    assert buyer.api.get(USUALS).json() == [
+        {"variant": bread.pk, "quantity": 12, "times": 2},
+        {"variant": cake.pk, "quantity": 2, "times": 1},
+    ]
+
+
+def test_order_again_skips_cancelled_orders_and_removed_lines(client, buyer, tenant, bread, cake):
+    number = order(buyer.api, (bread, 5), when=3).json()["number"]
+    staff_api(client, tenant).post(f"{ADMIN}/{number}/cancel", {"reason": "Closed that day"})
+    data = order(buyer.api, (bread, 1), (cake, 4), when=5).json()
+    line = next(x for x in data["lines"] if x["variant"] == bread.pk)
+    buyer.api.delete(f"{ORDERS}{data['number']}/lines/{line['id']}")
+
+    assert [u["variant"] for u in buyer.api.get(USUALS).json()] == [cake.pk]
+
+
+def test_order_again_only_shows_your_own_orders(client, tenant, bread):
+    a = Buyer(client, tenant)
+    order(a.api, (bread, 3))
+    b = Buyer(client, tenant)
+
+    assert b.api.get(USUALS).json() == []
+
+
+def test_order_again_needs_an_approved_customer(client, tenant, bread):
+    other = staff_api(client, TenantFactory())
+    assert other.get(USUALS).status_code == 403
+
+
+def test_checkout_gives_each_days_order_by_time(buyer, tenant):
+    from datetime import date, datetime
+
+    tenant.default_cutoff_days_before = 1
+    tenant.save()
+    first = buyer.api.get(CHECKOUT).json()["delivery_dates"][0]
+    order_by = datetime.fromisoformat(first["order_by"])
+
+    assert order_by.date() == date.fromisoformat(first["date"]) - timedelta(days=1)
+    assert order_by.strftime("%H:%M") == tenant.default_cutoff_time.strftime("%H:%M")

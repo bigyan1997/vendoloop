@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.db.models import Count, Prefetch, Q, QuerySet, Sum
 
-from common.time import sydney_now, sydney_today
+from common.time import sydney_datetime, sydney_now, sydney_today
 from tenants.models import Tenant
 
 from .models import Order, OrderLine
@@ -54,6 +54,14 @@ def delivery_dates(tenant: Tenant, *, count: int = 12) -> list[date]:
     return days
 
 
+def order_by(tenant: Tenant, day: date):
+    """When most products close for a delivery day: the wholesaler's default cutoff. Some
+    products or categories need more notice; each line's own cutoff is what's enforced."""
+    return sydney_datetime(
+        day - timedelta(days=tenant.default_cutoff_days_before), tenant.default_cutoff_time
+    )
+
+
 def is_delivery_date(tenant: Tenant, day: date) -> bool:
     today = sydney_today()
     return today <= day <= today + timedelta(days=MAX_DAYS_AHEAD) and (
@@ -93,6 +101,35 @@ def orders_for_customer(customer, *, upcoming: bool | None = None) -> QuerySet[O
     elif upcoming is False:
         orders = orders.filter(Q(delivery_date__lt=today) | Q(status=Order.Status.DELIVERED))
     return _with_lines(orders)
+
+
+USUALS_WEEKS = 12
+
+
+def usuals(customer, *, limit: int = 12) -> list[dict]:
+    """What this customer orders most often (last 12 weeks), with the quantity they ordered
+    last time: the "Order again" row. Only their own orders; cancelled orders and removed
+    lines don't count. Whether each product can still be ordered is for the caller to check."""
+    since = sydney_today() - timedelta(weeks=USUALS_WEEKS)
+    lines = (
+        OrderLine.objects.for_tenant(customer.tenant)
+        .filter(
+            order__customer=customer,
+            order__delivery_date__gte=since,
+            removed_at__isnull=True,
+        )
+        .exclude(order__status=Order.Status.CANCELLED)
+        .order_by("-order__delivery_date", "-order__number")
+        .values_list("variant_id", "quantity")
+    )
+    found: dict[int, dict] = {}
+    for variant_id, quantity in lines[:2000]:
+        if variant_id in found:
+            found[variant_id]["times"] += 1
+        else:  # newest first, so the first one seen is the last quantity ordered
+            found[variant_id] = {"variant": variant_id, "quantity": quantity, "times": 1}
+    ranked = sorted(found.values(), key=lambda u: -u["times"])  # stable: ties stay newest first
+    return ranked[:limit]
 
 
 def order_for_customer(customer, number: int) -> Order | None:

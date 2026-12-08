@@ -11,6 +11,8 @@ import { auDateTime, longDay, money, packText, plural, shortDay } from '../share
 import useApi from '../shared/useApi'
 import { useCart } from './cart'
 import CustomerLayout from './CustomerLayout'
+import { nextDelivery, variantIndex } from './ordering'
+import { Thumb } from './ProductViews'
 
 // The cart: products and quantities, a delivery day, then "Place order". Every price, total,
 // cutoff and the minimum come from the server (orders/quote), which checks it all again when
@@ -51,23 +53,14 @@ export default function CartPage() {
   )
 }
 
-function variantIndex(categories) {
-  const index = {}
-  for (const category of categories) {
-    for (const product of category.products) {
-      for (const variant of product.variants) index[variant.id] = { product, variant }
-    }
-  }
-  return index
-}
-
 function Cart({ checkout, categories }) {
   const cart = useCart()
   const { me } = useAuth()
   const navigate = useNavigate()
   const index = useMemo(() => variantIndex(categories), [categories])
   const dates = checkout.delivery_dates
-  const date = dates.some((d) => d.date === cart.date) ? cart.date : dates[0]?.date
+  // Their chosen day, else the first day most products can still make.
+  const date = dates.some((d) => d.date === cart.date) ? cart.date : (nextDelivery(dates) || dates[0])?.date
   const lines = Object.entries(cart.items).map(([id, qty]) => ({ variant: Number(id), quantity: qty }))
   const quote = useQuote(date, lines)
   const [reference, setReference] = useState('')
@@ -252,11 +245,7 @@ function CartLine({ line, item, priced, date }) {
   return (
     <li className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 gap-4">
-        {product.image_url ? (
-          <img src={product.image_url} alt="" className="size-14 shrink-0 rounded-lg object-cover" />
-        ) : (
-          <div aria-hidden="true" className="size-14 shrink-0 rounded-lg bg-canvas" />
-        )}
+        <Thumb product={product} className="size-14 rounded-lg text-sm" />
         <div className="min-w-0">
           <p className="font-bold text-ink">{product.name}</p>
           <p className="text-sm text-muted">
