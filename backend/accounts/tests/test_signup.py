@@ -71,6 +71,11 @@ class TestSignup:
         assert customer.abn == "51824753556"  # spaces removed
         assert Membership.objects.get(user=user).customer == customer
 
+    def test_abn_with_dashes_is_accepted(self, client, tenant):
+        response = post(client, tenant, SIGNUP, signup_data(abn="51-824-753-556"))
+        assert response.status_code == 202
+        assert Customer.objects.for_tenant(tenant).get().abn == "51824753556"
+
     def test_sends_a_confirmation_link_on_the_wholesalers_site(self, client, tenant):
         post(client, tenant, SIGNUP, signup_data())
 

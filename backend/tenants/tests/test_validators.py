@@ -1,7 +1,7 @@
 import pytest
 from django.core.exceptions import ValidationError
 
-from common.validators import validate_abn
+from common.validators import normalise_abn, validate_abn
 from tenants.services import create_tenant
 from tenants.validators import validate_hex_color, validate_tenant_slug
 
@@ -14,6 +14,19 @@ def test_valid_abn_passes():
 def test_invalid_abns_fail(abn):
     with pytest.raises(ValidationError):
         validate_abn(abn)
+
+
+@pytest.mark.parametrize(
+    "typed", ["51 824 753 556", "51-824-753-556", "51.824.753.556", " 51824753556 "]
+)
+def test_abns_are_accepted_however_they_are_typed(typed):
+    assert normalise_abn(typed) == "51824753556"
+    validate_abn(normalise_abn(typed))
+
+
+def test_a_wrong_digit_says_so_clearly():
+    with pytest.raises(ValidationError, match="one of the digits may be wrong"):
+        validate_abn("51824753557")
 
 
 @pytest.mark.parametrize("slug", ["acme", "northside-provisions", "a1"])

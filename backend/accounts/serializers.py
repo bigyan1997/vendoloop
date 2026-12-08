@@ -66,7 +66,12 @@ def me_data(user, membership: Membership | None, view_as_session=None) -> dict:
 from django.contrib.auth.password_validation import validate_password  # noqa: E402
 from django.core.exceptions import ValidationError as DjangoValidationError  # noqa: E402
 
-from common.validators import validate_abn, validate_au_phone, validate_postcode  # noqa: E402
+from common.validators import (  # noqa: E402
+    normalise_abn,
+    validate_abn,
+    validate_au_phone,
+    validate_postcode,
+)
 
 from .models import AustralianState, Customer, User  # noqa: E402
 
@@ -93,7 +98,7 @@ class BusinessSerializer(serializers.Serializer):
     )
 
     def validate_abn(self, value):
-        value = value.replace(" ", "")  # people type "51 824 753 556"
+        value = normalise_abn(value)  # people type "51 824 753 556" or "51-824-753-556"
         _django_validator(validate_abn)(value)
         return value
 
