@@ -5,6 +5,7 @@ import { ApiError, apiPost } from '../shared/api'
 import Alert from '../shared/components/Alert'
 import Button from '../shared/components/Button'
 import Field from '../shared/components/Field'
+import NewPasswordField from '../shared/components/NewPasswordField'
 import Turnstile from '../shared/components/Turnstile'
 import { SelectField } from '../shared/components/ui'
 
@@ -115,15 +116,7 @@ export default function ApplyForm({ tenant, signedIn }) {
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <Field label="Your name" autoComplete="name" maxLength={150} {...bind('contact_name')} />
           <Field label="Email" type="email" autoComplete="email" inputMode="email" maxLength={254} {...bind('email')} />
-          <Field
-            label="Choose a password"
-            type="password"
-            autoComplete="new-password"
-            maxLength={256}
-            className="sm:col-span-2"
-            hint="At least 10 characters. A short sentence is easy to remember and hard to guess."
-            {...bind('password')}
-          />
+          <NewPasswordField className="sm:col-span-2" personal={[form.contact_name, form.email]} {...bind('password')} />
         </div>
       </fieldset>
 

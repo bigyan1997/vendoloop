@@ -1,9 +1,10 @@
 import { useId } from 'react'
 
-// A labelled input with its error message linked for screen readers.
-export default function Field({ label, error, hint, className = '', ...inputProps }) {
+// A labelled input with its error message linked for screen readers. `after` is extra
+// content under the input (e.g. the password checklist), also linked for screen readers.
+export default function Field({ label, error, hint, after, className = '', ...inputProps }) {
   const id = useId()
-  const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ')
+  const describedBy = [error && `${id}-error`, hint && `${id}-hint`, after && `${id}-after`].filter(Boolean).join(' ')
   return (
     <div className={className}>
       <label htmlFor={id} className="mb-1.5 block text-sm font-bold text-ink">
@@ -26,6 +27,7 @@ export default function Field({ label, error, hint, className = '', ...inputProp
           {error}
         </p>
       )}
+      {after && <div id={`${id}-after`}>{after}</div>}
     </div>
   )
 }

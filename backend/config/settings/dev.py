@@ -1,7 +1,7 @@
 """Local development settings."""
 
 from .base import *  # noqa: F403
-from .base import REST_FRAMEWORK, WAITLIST_NOTIFY_EMAIL
+from .base import REST_FRAMEWORK, WAITLIST_NOTIFY_EMAIL, env
 
 DEBUG = True
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", ".localhost"]
@@ -33,3 +33,7 @@ if not FIELD_ENCRYPTION_KEY:  # noqa: F405
     FIELD_ENCRYPTION_KEY = base64.urlsafe_b64encode(
         hashlib.sha256(("dev-field-key:" + SECRET_KEY).encode()).digest()  # noqa: F405
     ).decode()
+
+# Rate limits off while testing locally (sign in, apply, reset passwords as often as you
+# like). Turn them on to try them out: RATE_LIMITS=on in backend/.env.
+RATE_LIMITS_ENABLED = env.bool("RATE_LIMITS", default=False)

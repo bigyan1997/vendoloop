@@ -241,7 +241,22 @@ never reaches server logs or other sites. The page posts it to `verify-email`.
 | **Cloudflare Turnstile** | signup, login, resend | The page sends `turnstile_token`; we check it with Cloudflare. **Fails closed**: no secret configured or Cloudflare unreachable = refused |
 | **Honeypot** | signup | Hidden field `website`. If filled, we answer "Thanks!" and quietly drop it |
 | **Rate limits** | everything public | Signup 10/hour per IP and 5/hour per email; resend 10/hour per IP and 3/hour per email; apply 10/hour per person |
-| **Breached passwords** | any new password | Checked against Have I Been Pwned. Only the first 5 characters of the password's SHA-1 hash are sent; the password never leaves our server. If the service is down, the other rules still apply |
+| **Breached passwords** | any new password | Checked against Have I Been Pwned (and live while typing, see below). Only the first 5 characters of the password's SHA-1 hash are sent; the password never leaves our server. If the service is down, the other rules still apply |
+
+**Live password checklist.** Wherever someone chooses a new password (apply, accept an
+invite, reset, change), `shared/components/NewPasswordField.jsx` shows ticks as they type
+(10+ characters, not only numbers, not their name or email, not in a data breach) and a
+strength bar (Too weak → Very strong). For the breach tick, the **browser** hashes the password
+(SHA-1) and calls `GET /api/v1/accounts/password-check/<first 5 hash characters>`; we return
+the leaked hash endings for that prefix (from Have I Been Pwned, cached for a day) and the
+browser compares them itself. So neither the password nor its full hash reaches our server.
+Only checked once the password is 10+ characters and typing pauses for half a second.
+Rate-limited to 300 an hour per IP. If Have I Been Pwned is down, it answers
+`{"available": false}` and the tick says it couldn't check. The ticks are only a guide:
+the server checks every rule again when the form is sent.
+
+**Rate limits in development** are off (`RATE_LIMITS_ENABLED`, see docs/security.md), so you
+can sign in and test forms as often as you like. Tests and production keep them on.
 
 **Turnstile in development** uses Cloudflare's official always-pass test keys, so any token works
 locally. Production needs real keys in `TURNSTILE_SECRET_KEY` (and the site key in the frontend).

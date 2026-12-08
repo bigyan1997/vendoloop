@@ -4,6 +4,9 @@ from .base import *  # noqa: F403
 
 DEBUG = False
 
+# Always on in production, whatever the environment says (also checked at startup).
+RATE_LIMITS_ENABLED = True
+
 # Railway sits behind a proxy that terminates HTTPS.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = True

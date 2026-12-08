@@ -9,3 +9,5 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 # conftest.py, and have their own tests.
 # Safe: tests only.
 TURNSTILE_SECRET_KEY = "test-secret"  # nosec B105
+# Development switches rate limits off; tests switch them back on so the limits are tested.
+RATE_LIMITS_ENABLED = True

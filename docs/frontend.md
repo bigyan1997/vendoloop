@@ -65,7 +65,9 @@ src/
     orders.js           order statuses (labels, badge colours), groupByDate, sumMoney
     auth.jsx            who is signed in: AuthProvider, useAuth(), accessFor()
     tenant.jsx          which wholesaler: TenantProvider, useTenant(), branding
-    components/         Button, Field, Alert, Turnstile, PoweredBy, TenantMark, QtyStepper,
+    password.js         live password rules, strength score, breach check (hash prefix only)
+    components/         Button, Field, NewPasswordField (ticks + strength bar), Alert,
+                        Turnstile, PoweredBy, TenantMark, QtyStepper,
                         CsvImportDialog (check file → import, used by every CSV import),
                         ui.jsx (PageHeader, Card, Badge, Dialog, ConfirmDialog, Section,
                         SelectField, TextAreaField, CheckboxField, Toggle, ...)

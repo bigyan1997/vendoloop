@@ -4,6 +4,7 @@ import { ApiError, apiPost } from '../shared/api'
 import Alert from '../shared/components/Alert'
 import Button from '../shared/components/Button'
 import Field from '../shared/components/Field'
+import NewPasswordField from '../shared/components/NewPasswordField'
 import Turnstile from '../shared/components/Turnstile'
 import AuthLayout from './AuthLayout'
 
@@ -120,15 +121,7 @@ export function ResetPasswordPage() {
             </Link>
           </Alert>
         )}
-        <Field
-          label="New password"
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={state.field}
-          hint="At least 10 characters. A short sentence is easy to remember and hard to guess."
-        />
+        <NewPasswordField label="New password" value={password} onChange={(e) => setPassword(e.target.value)} error={state.field} />
         <Button type="submit" busy={state.busy} className="w-full" disabled={!password}>
           Save new password
         </Button>

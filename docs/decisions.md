@@ -4,6 +4,16 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 08/12/2026
 
+**Rate limits off in development only.** Testing sign-in and forms kept hitting the limits.
+They're now off in development, on in tests, and forced on in production, with a startup
+check that refuses to run a non-debug server without them.
+
+**Live password ticks check breaches in the browser.** The browser sends only the first 5
+characters of the password's SHA-1 hash and compares the answer itself (the same
+k-anonymity method Have I Been Pwned uses). *Why:* people see "this password has leaked"
+while typing instead of after sending the form, and the password never leaves their device
+for this check.
+
 **Wording: "customers", not "cafés" (owner's request).** Wholesalers supply cafés,
 restaurants, hotels, caterers and more, so the website and emails say "customers". Where the
 kind of business matters we list several ("cafés, restaurants, hotels and caterers"), and

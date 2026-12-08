@@ -1,5 +1,7 @@
 """Account endpoints. Thin: check input, call a service, return the result."""
 
+import re
+
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponseRedirect
@@ -19,6 +21,7 @@ from . import (
     emails,
     google_auth,
     invitations,
+    password_validation,
     passwords,
     selectors,
     services,
@@ -61,6 +64,7 @@ from .throttling import (
     LoginEmailThrottle,
     LoginIPThrottle,
     PasswordChangeUserThrottle,
+    PasswordCheckIPThrottle,
     RefreshIPThrottle,
     ResendEmailThrottle,
     ResendIPThrottle,
@@ -807,3 +811,25 @@ def session_revoke_others_view(request):
         "session.revoked_others", tenant=request.tenant, actor=request.user, request=request
     )
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Live leaked-password check (while someone types a new password) -----------------------
+
+HASH_PREFIX = re.compile(r"^[0-9A-Fa-f]{5}$")
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+@throttle_classes([PasswordCheckIPThrottle])
+def password_check_view(request, prefix):
+    """The browser hashes the password (SHA-1) and sends only the first 5 characters; we
+    return every leaked hash starting with them and the browser looks for the rest itself.
+    The password, and even its full hash, never reach us. Same data as the check that runs
+    when the password is saved (accounts/password_validation.py)."""
+    _require_app_header(request)
+    if not HASH_PREFIX.match(prefix):
+        raise ValidationError({"prefix": "Five hex characters."})
+    found = password_validation.breached_suffixes(prefix)
+    if found is None:
+        return Response({"available": False, "suffixes": []})
+    return Response({"available": True, "suffixes": sorted(found)})

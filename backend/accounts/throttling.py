@@ -11,8 +11,16 @@ from rest_framework.throttling import SimpleRateThrottle
 
 
 class _SettingsRateThrottle(SimpleRateThrottle):
+    """Every rate limit in the project comes from here."""
+
     def get_rate(self):
         return settings.THROTTLE_RATES[self.scope]
+
+    def allow_request(self, request, view):
+        # Off only in local development (settings/dev.py). Production forces it on.
+        if not settings.RATE_LIMITS_ENABLED:
+            return True
+        return super().allow_request(request, view)
 
 
 class LoginIPThrottle(_SettingsRateThrottle):
@@ -98,3 +106,9 @@ class TwoFactorIPThrottle(LoginIPThrottle):
 
 class TwoFactorUserThrottle(ApplyUserThrottle):
     scope = "two_factor_user"
+
+
+class PasswordCheckIPThrottle(LoginIPThrottle):
+    """The live "has this password leaked?" check while someone types."""
+
+    scope = "password_check_ip"

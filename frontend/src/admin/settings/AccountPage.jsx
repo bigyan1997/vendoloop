@@ -5,6 +5,7 @@ import { useAuth } from '../../shared/auth'
 import Alert from '../../shared/components/Alert'
 import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
+import NewPasswordField from '../../shared/components/NewPasswordField'
 import { Badge, ConfirmDialog, Dialog, Loading, PageHeader, Section } from '../../shared/components/ui'
 import { auDateTime } from '../../shared/format'
 import useApi from '../../shared/useApi'
@@ -58,7 +59,7 @@ function PasswordSection({ hasPassword }) {
 }
 
 function PasswordForm({ onClose, onChanged }) {
-  const { applySignIn } = useAuth()
+  const { applySignIn, me } = useAuth()
   const [form, setForm] = useState({ current_password: '', new_password: '' })
   const [state, setState] = useState({ busy: false, error: null })
 
@@ -86,14 +87,12 @@ function PasswordForm({ onClose, onChanged }) {
         error={fields.current_password}
         autoFocus
       />
-      <Field
+      <NewPasswordField
         label="New password"
-        type="password"
-        autoComplete="new-password"
-        hint="At least 10 characters. A short sentence is easy to remember and hard to guess."
         value={form.new_password}
         onChange={(e) => setForm({ ...form, new_password: e.target.value })}
         error={fields.new_password}
+        personal={[me.user.full_name, me.user.email]}
       />
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>

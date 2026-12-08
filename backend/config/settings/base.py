@@ -138,6 +138,11 @@ REST_FRAMEWORK = {
 }
 
 # Rate limits (requests per period: s, m, h, d). Read by accounts/throttling.py.
+# Rate limits are on everywhere except local development (dev.py switches them off so you
+# can test freely). Production forces them on, and a startup check refuses to run without
+# them (common/checks.py). The tests keep them on, so the limits stay tested.
+RATE_LIMITS_ENABLED = True
+
 THROTTLE_RATES = {
     "login_ip": "20/m",
     "login_email": "20/h",
@@ -162,6 +167,8 @@ THROTTLE_RATES = {
     "order_quote_user": "600/h",
     "waitlist_ip": "10/h",
     "waitlist_email": "3/h",
+    # Safe: a rate limit, not a password.
+    "password_check_ip": "300/h",  # nosec B105
 }
 
 # Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.

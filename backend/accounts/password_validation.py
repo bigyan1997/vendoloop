@@ -12,11 +12,13 @@ import hashlib
 import logging
 import urllib.request
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 
 logger = logging.getLogger(__name__)
 
 RANGE_URL = "https://api.pwnedpasswords.com/range/{prefix}"
+RANGE_CACHE_SECONDS = 24 * 60 * 60
 
 
 def _fetch_range(prefix: str) -> str:
@@ -29,20 +31,37 @@ def _fetch_range(prefix: str) -> str:
         return response.read().decode()
 
 
-def breach_count(password: str) -> int | None:
-    """How many times this password appears in breaches; None if the check couldn't run."""
-    digest = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
-    prefix, suffix = digest[:5], digest[5:]
+def breached_suffixes(prefix: str) -> dict[str, int] | None:
+    """Every breached hash starting with these 5 hex characters, as {rest of hash: times
+    seen}; None if the service couldn't be reached. HIBP's padding entries (seen 0 times)
+    are left out. Cached for a day: the list changes rarely and nothing about it is secret."""
+    prefix = prefix.upper()
+    key = f"hibp-range:{prefix}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
     try:
         body = _fetch_range(prefix)
     except OSError:
         logger.warning("Breached-password check unavailable")
         return None
+    found = {}
     for line in body.splitlines():
         candidate, _, count = line.partition(":")
-        if candidate.strip() == suffix:
-            return int(count.strip() or 0)
-    return 0
+        count = int(count.strip() or 0)
+        if count:
+            found[candidate.strip()] = count
+    cache.set(key, found, RANGE_CACHE_SECONDS)
+    return found
+
+
+def breach_count(password: str) -> int | None:
+    """How many times this password appears in breaches; None if the check couldn't run."""
+    digest = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
+    found = breached_suffixes(digest[:5])
+    if found is None:
+        return None
+    return found.get(digest[5:], 0)
 
 
 class BreachedPasswordValidator:

@@ -5,6 +5,7 @@ import { useAuth } from '../shared/auth'
 import Alert from '../shared/components/Alert'
 import Button from '../shared/components/Button'
 import Field from '../shared/components/Field'
+import NewPasswordField from '../shared/components/NewPasswordField'
 import AuthLayout from './AuthLayout'
 import { CodeStep } from './LoginPage'
 
@@ -96,19 +97,24 @@ function AcceptForm({ token, invite, onSignedIn }) {
         {!existing && (
           <Field label="Your name" autoComplete="name" value={fullName} maxLength={150} onChange={(e) => setFullName(e.target.value)} error={state.fields.full_name} />
         )}
-        <Field
-          label={existing ? 'Your Vendoloop password' : 'Choose a password'}
-          type="password"
-          autoComplete={existing ? 'current-password' : 'new-password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={state.fields.password}
-          hint={
-            existing
-              ? 'You already have a Vendoloop login with this email (perhaps with another supplier). Enter its password.'
-              : 'At least 10 characters. A short sentence is easy to remember and hard to guess.'
-          }
-        />
+        {existing ? (
+          <Field
+            label="Your Vendoloop password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={state.fields.password}
+            hint="You already have a Vendoloop login with this email (perhaps with another supplier). Enter its password."
+          />
+        ) : (
+          <NewPasswordField
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={state.fields.password}
+            personal={[fullName, invite.email]}
+          />
+        )}
         <Button type="submit" busy={state.busy} className="w-full" disabled={!password}>
           Accept and sign in
         </Button>

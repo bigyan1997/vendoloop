@@ -47,6 +47,19 @@ at hstspreload.org makes every browser refuse plain http for `vendoloop.com.au` 
 subdomain*, and it takes months to undo. Only submit once the domain is live and every
 subdomain (including any email or marketing tools on it) works over https.
 
+## Rate limits on and off
+
+Every rate limit goes through `accounts/throttling.py`, which reads `RATE_LIMITS_ENABLED`:
+
+| Where | Rate limits | Why |
+|---|---|---|
+| Development (`config/settings/dev.py`) | **Off** by default; `RATE_LIMITS=on` in `backend/.env` turns them on | Test sign-in and forms freely |
+| Tests (`config/settings/test.py`) | On | The rate-limit tests prove the limits work |
+| Production (`config/settings/prod.py`) | **Always on**, whatever the environment says | Slows password guessing and form spam |
+
+A startup check (`common/checks.py`, `common.E001`) also stops the server if rate limits are
+off while `DEBUG` is off, so a settings mistake can't ship a live site without them.
+
 ## What wholesalers type and upload
 
 - **Rich text** (pages, product descriptions, "About you") is saved as JSON, never HTML. The

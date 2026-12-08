@@ -27,6 +27,11 @@ urlpatterns = [
         name="password-reset-confirm",
     ),
     path("password-change", views.password_change_view, name="password-change"),
+    path(
+        "password-check/<str:prefix>",
+        views.password_check_view,
+        name="password-check",
+    ),
     path("google/start", views.google_start_view, name="google-start"),
     path("google/callback", views.google_callback_view, name="google-callback"),
     path("google/complete", views.google_complete_view, name="google-complete"),
