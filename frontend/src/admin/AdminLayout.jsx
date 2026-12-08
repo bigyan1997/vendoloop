@@ -5,9 +5,15 @@ import PoweredBy from '../shared/components/PoweredBy'
 import TenantMark from '../shared/components/TenantMark'
 import { useTenant } from '../shared/tenant'
 
-// Only screens that exist are listed. Orders and standing orders join when they're built.
+// Only screens that exist are listed. Standing orders join when they're built.
 const NAV = [
-  { heading: null, links: [{ to: '/admin', label: 'Dashboard', end: true }] },
+  {
+    heading: null,
+    links: [
+      { to: '/admin', label: 'Dashboard', end: true },
+      { to: '/admin/orders', label: 'Orders' },
+    ],
+  },
   {
     heading: 'Customers & pricing',
     links: [

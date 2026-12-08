@@ -57,6 +57,19 @@ subdomain (including any email or marketing tools on it) works over https.
   pixel limits). See `common/images.py`.
 - **CSV imports** refuse cells starting with `= + - @` (spreadsheet formula injection).
 
+## Orders
+
+- **Prices are never taken from the browser.** The cart only holds product IDs and
+  quantities; the server works out every price, GST, cutoff and the minimum, and checks it all
+  again when the order is placed or changed.
+- **The customer comes from the sign-in, never the request**, so nobody can order for or read
+  another customer's orders (tested: another customer or wholesaler gets 404).
+- **Rules live in the service layer:** delivery days, cutoffs, hidden products, the minimum,
+  paused accounts, and customers not being able to cancel.
+- **Rate limits:** placing orders 60 an hour per person, price checks 600 an hour.
+- **Every change is audit-logged** (placed, changed, removed, added, cancelled, delivered,
+  with who did it and whether it was the office).
+
 ## Automatic checks on every push (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:

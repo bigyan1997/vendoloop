@@ -4,6 +4,39 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 07/12/2026
 
+**Orders: the rules (agreed with the owner).**
+- Delivery days are a wholesaler setting, **Monday to Friday by default**.
+- A customer can place **several orders for the same delivery day**; they're linked by the day
+  (shown together, delivered together, counted together for the minimum).
+- Statuses: **Submitted → Locked → Delivered**, plus **Cancelled**.
+- Order numbers start at **1001 for each wholesaler**.
+- **Customers can't cancel**: they contact the wholesaler. They can change or remove products
+  until each product's cutoff, but not remove the last one.
+- **Minimum order per delivery day, ex GST**, off by default; the wholesaler can give one
+  customer their own minimum (or none). A top-up order counts with the day's other orders.
+- **Payment on account** with terms in days (default 14, per-customer override); card later.
+
+*Why per day:* the minimum exists to make a delivery worth the trip, and one trip carries all
+of a customer's orders for that day.
+
+**Changing a quantity prices the line again at today's price for the new quantity.**
+*Why:* quantity breaks (10+ for $5.40) must follow the quantity; keeping the old price would
+under- or over-charge. The price is still a copy on the line, so list changes after that don't
+touch it.
+
+**The cart lives in the browser, not the database.** Only product IDs, quantities and the
+day are stored (per person and customer); every price comes from the server (`quote`), and the
+order is checked again in full when placed. *Why:* no half-finished carts to store or clean
+up, and nothing in the browser can change a price. Standing orders (phase 1, next) are where
+saved, repeating orders live.
+
+**"Locked" is worked out from the cutoff until the standing-orders job exists.** An order shows
+as Locked once its first product's cutoff passes. *Why:* no background jobs yet (Celery comes
+with standing orders); the rule is the same either way.
+
+**The admin is downloaded only by the wholesaler's team.** The customer site loads the admin
+screens on demand (106 kB instead of 148 kB compressed). *Why:* cafés often order on phones.
+
 **Rich-text editor (Tiptap, approved) for pages, product descriptions and "About you".**
 Wholesalers write like in a document instead of filling in blocks. Added `@tiptap/react`,
 `@tiptap/pm`, `@tiptap/starter-kit` and `@tiptap/extensions` (all MIT, pinned to exact

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { apiGet } from '../shared/api'
 import { useAuth } from '../shared/auth'
 import Alert from '../shared/components/Alert'
 import Button from '../shared/components/Button'
-import PoweredBy from '../shared/components/PoweredBy'
+import QtyStepper from '../shared/components/QtyStepper'
 import { Dialog } from '../shared/components/ui'
-import { money, packText } from '../shared/format'
+import { money, packText, plural } from '../shared/format'
 import { useTenant } from '../shared/tenant'
-import PortalHeader from './PortalHeader'
+import { useCart } from './cart'
+import CustomerLayout from './CustomerLayout'
 import RichText from './RichText'
 
 // Everything this customer can order from the wholesaler, grouped by category.
@@ -28,9 +30,7 @@ export default function CataloguePage() {
   const productCount = state.categories.reduce((sum, c) => sum + c.products.length, 0)
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <PortalHeader />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+    <CustomerLayout>
         {paused && (
           <div className="mb-6">
             <Alert tone="warning">
@@ -66,8 +66,7 @@ export default function CataloguePage() {
         </div>
 
         <p className="mt-4 text-sm text-muted">
-          Your prices, ex GST. {/* TODO(orders): add to cart once ordering is built. */}
-          Ordering opens here soon.
+          Your prices, ex GST. {paused ? '' : 'Add what you need, then choose a delivery day in your cart.'}
         </p>
 
         {state.status === 'loading' && <p className="mt-10 text-muted">Loading products…</p>}
@@ -86,14 +85,28 @@ export default function CataloguePage() {
               <p className="mt-10 text-muted">No products match “{search}”.</p>
             )}
             {categories.map((category) => (
-              <CategorySection key={category.id} category={category} />
+              <CategorySection key={category.id} category={category} canOrder={!paused} />
             ))}
           </>
         )}
-      </main>
-      <footer className="flex justify-center border-t border-line bg-white py-6">
-        <PoweredBy />
-      </footer>
+        <CartBar />
+    </CustomerLayout>
+  )
+}
+
+// Stays at the bottom of the screen once something is in the cart.
+function CartBar() {
+  const cart = useCart()
+  if (!cart?.count) return null
+  return (
+    <div className="sticky bottom-4 z-20 mt-10 flex justify-center">
+      <Link
+        to="/cart"
+        className="inline-flex min-h-12 items-center gap-3 rounded-full bg-ink px-6 font-bold text-white hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-sun px-2 text-sm font-extrabold text-ink">{cart.count}</span>
+        {plural('product', 'products')(cart.count)} in your cart · Review and order
+      </Link>
     </div>
   )
 }
@@ -135,7 +148,7 @@ function CategoryNav({ categories }) {
   )
 }
 
-function CategorySection({ category }) {
+function CategorySection({ category, canOrder }) {
   return (
     <section id={`category-${category.id}`} className="mt-8 scroll-mt-20" aria-labelledby={`h-${category.id}`}>
       <h2 id={`h-${category.id}`} className="text-xl">
@@ -144,7 +157,7 @@ function CategorySection({ category }) {
       <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {category.products.map((product) => (
           <li key={product.id}>
-            <ProductCard product={product} />
+            <ProductCard product={product} canOrder={canOrder} />
           </li>
         ))}
       </ul>
@@ -158,7 +171,7 @@ function hasMoreDetails(product) {
   return product.description.length > 90 || blocks.length > 1 || blocks.some((b) => b.type !== 'paragraph') || JSON.stringify(blocks).includes('"marks"')
 }
 
-function ProductCard({ product }) {
+function ProductCard({ product, canOrder }) {
   const [details, setDetails] = useState(false)
   return (
     <article className="flex h-full flex-col rounded-2xl border border-line bg-white">
@@ -210,13 +223,16 @@ function ProductCard({ product }) {
                   </p>
                 )}
               </div>
-              <div className="shrink-0 text-right">
-                <p className="text-[15px] font-extrabold tabular-nums tracking-[-0.01em] text-ink">
-                  {money(variant.price)}
-                </p>
-                <p className={`text-xs font-bold ${variant.gst_applicable ? 'text-muted' : 'text-primary'}`}>
-                  {variant.gst_applicable ? '+ GST' : 'GST-free'}
-                </p>
+              <div className="flex shrink-0 flex-col items-end gap-2">
+                <div className="text-right">
+                  <p className="text-[15px] font-extrabold tabular-nums tracking-[-0.01em] text-ink">
+                    {money(variant.price)}
+                  </p>
+                  <p className={`text-xs font-bold ${variant.gst_applicable ? 'text-muted' : 'text-primary'}`}>
+                    {variant.gst_applicable ? '+ GST' : 'GST-free'}
+                  </p>
+                </div>
+                {canOrder && <AddToCart variant={variant} name={`${product.name} ${variant.name}`} />}
               </div>
             </li>
           ))}
@@ -224,4 +240,22 @@ function ProductCard({ product }) {
       </div>
     </article>
   )
+}
+
+function AddToCart({ variant, name }) {
+  const cart = useCart()
+  const qty = cart.qty(variant.id)
+  if (qty === 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => cart.setQty(variant.id, 1)}
+        aria-label={`Add ${name} to cart`}
+        className="inline-flex min-h-11 items-center rounded-[10px] border border-primary px-4 text-sm font-bold text-primary hover:bg-primary hover:text-white"
+      >
+        Add
+      </button>
+    )
+  }
+  return <QtyStepper value={qty} onChange={(n) => cart.setQty(variant.id, n)} label={name} />
 }

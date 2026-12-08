@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "catalog",
     "pricing",
     "pages",
+    "orders",
 ]
 
 # Our own user model: logs in with email. See accounts/models.py.
@@ -156,6 +157,8 @@ THROTTLE_RATES = {
     "two_factor_user": "20/h",
     "admin_reset_user": "20/h",
     "image_upload_user": "30/h",
+    "order_place_user": "60/h",
+    "order_quote_user": "600/h",
 }
 
 # Cloudflare Turnstile (bot check). Dev uses Cloudflare's official always-pass test keys.

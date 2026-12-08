@@ -3,10 +3,11 @@
 A walkthrough of every feature that works today, in the order you'd show it. Addresses are
 for local development (`<slug>` is a wholesaler's subdomain, e.g. `northside`).
 
-**Built:** the wholesaler's admin (customers, products, prices, website, team, settings) and
-the customer side (landing page, applying, signing in, catalogue with their own prices).
-**Not built yet:** ordering (cart, checkout, orders), standing orders and cutoff locks, emails
-for orders, the marketing site, billing. See "What's next" at the end.
+**Built:** the wholesaler's admin (orders, customers, products, prices, website, team,
+settings) and the customer side (landing page, applying, signing in, catalogue with their own
+prices, cart, placing and changing orders, order emails).
+**Not built yet:** standing orders (and the job that locks orders at cutoff), the marketing
+site, billing. See "What's next" at the end.
 
 ## Before you start
 
@@ -27,8 +28,9 @@ they're printed in Terminal 1. Copy the link from there.
    code) in an authenticator app (Google Authenticator, 1Password...), type the 6-digit code,
    then **save the backup codes** somewhere safe. Owners and staff always need two-factor;
    customers never do.
-3. You land on the **Dashboard**: customers waiting for approval, open invitations, and plan
-   usage (customers, products, price lists, admin users, pages) against your plan's limits.
+3. You land on the **Dashboard**: orders for today and tomorrow, customers waiting for
+   approval, open invitations, and plan usage (customers, products, price lists, admin users,
+   pages) against your plan's limits.
 
 ## 2. Customers (Admin → Customers)
 
@@ -46,6 +48,9 @@ they're printed in Terminal 1. Copy the link from there.
 - **View as customer** (on approved rows and the customer's page): opens the ordering site
   exactly as that customer sees it, their prices and products, with a banner "Viewing as …"
   and **Exit to admin**. It lasts an hour and is recorded in the audit log.
+- **Minimum order and payment terms** (on the customer's page): give one customer their own
+  minimum (0 = none for them) or terms. Empty = your defaults from Settings.
+- **Orders** (on the customer's page): their latest orders, and **All their orders**.
 - **Customer types** (Admin → Customer types): your own list, e.g. Café, Hotel, Coffee cart.
 
 ## 3. Products (Admin → Products, Categories, Suppliers, Privacy groups)
@@ -105,7 +110,10 @@ Your site is `http://<slug>.localhost:5174`. Signed-out visitors land on your la
 - **Team**: invite staff (owner only), resend or cancel invitations, remove people. Staff can
   do almost everything; only the owner changes the website, branding and team.
 - **Ordering & branding**: your default order cutoff (e.g. 1 day before at 2:00 pm, with a
-  worked example), brand colour (live preview, warns if text would be hard to read), logo.
+  worked example); **delivery days** (Monday to Friday to start), **minimum order** per
+  delivery day (ex GST, empty = none), **payment terms** in days (14 to start), and an email
+  for new orders (empty = owner and staff); brand colour (live preview, warns if text would be
+  hard to read), logo.
 - **My account**: change password, new backup codes, signed-in devices (sign out one or all).
 
 ## 7. The customer's side
@@ -115,7 +123,43 @@ Your site is `http://<slug>.localhost:5174`. Signed-out visitors land on your la
 3. Until approved they see "Your account is waiting for approval". Approve them in the admin.
 4. Signed in, they see the **catalogue**: categories, products, sizes, **their own prices**,
    bigger-order deals, GST-free or + GST, search, photos and **More details**.
-   (Placing orders comes next.)
+
+## 8. Ordering (the customer)
+
+1. In the catalogue, press **Add** on a size; it becomes − / + (or type a number).
+   The bar at the bottom and **Cart** in the menu show how many products are in the cart.
+2. **Cart**: pick a **delivery day** (your delivery days, next 12). Each product shows its price
+   for that quantity (10+ deals kick in by themselves) and when it must be ordered by. Products
+   past their cutoff for that day say **"Too late for Tue 08/12"** and don't count: choose a
+   later day or remove them.
+3. The summary shows subtotal (ex GST), GST, total, and the **minimum** for the day: "Add
+   $17.50 more" until it's reached. If they already ordered for that day, it counts.
+4. Optional reference (PO number) and note, then **Place order**. They get order #1001 on
+   screen and by email; you get a "New order" email.
+5. **My orders**: upcoming and past, grouped by day ("2 orders, one delivery").
+6. **An order**: change a quantity (**Save quantity**) or **Remove** a product until **that
+   product's** cutoff; after it, it says Locked. The last product can't be removed: to cancel,
+   they contact you (your phone and email are shown). **Order more for this day** starts a
+   top-up order for the same day.
+
+Demo tip: it's easiest to show at a moment when tomorrow's cutoff hasn't passed (before
+2:00 pm with the default cutoff), or pick a day further out.
+
+## 9. Orders (the office: Admin → Orders)
+
+- **Orders** lists every order by delivery day with the day's count, customers and total ex
+  GST. Switch **Upcoming / Today / Tomorrow / Past / All**, filter by status, search by order
+  number, customer or reference, **Export CSV**.
+- **Statuses:** Submitted (customer can still change) → Locked (past the cutoff) → Delivered;
+  or Cancelled.
+- **An order**: **Change** a quantity, **Remove** or **Add product** (at the customer's own
+  price) any time while it's open; after a product's cutoff the change is flagged ("Changed
+  after cutoff", "Late removal") for the production list later.
+- **Cancel order** needs a reason; the customer is emailed with it.
+- **Mark delivered** from the delivery day.
+- **Ordering for a customer** (e.g. they phone in): **View as customer** from their page,
+  add products, cart, **Place order for …**. The order shows "Your team".
+- In development, the order emails are printed in Terminal 1.
 
 ## Security, in one paragraph
 
@@ -127,11 +171,10 @@ audit log. Details: [security.md](security.md).
 
 ## What's next
 
-1. **Orders**: cart, checkout, minimum order, on-account terms, order statuses and emails
-   (needs answers to the open questions: delivery days, one order per day or several,
-   statuses, order numbers, customers cancelling before cutoff).
-2. **Standing orders**: weekly templates, nightly generation, cutoff locks, late removals.
-3. **Marketing site**: Vendoloop's own homepage, pricing, sign-up.
+1. **Standing orders**: weekly templates, nightly generation, the job that locks orders at
+   cutoff, late-removal fees (needs Redis and Celery).
+2. **Marketing site**: Vendoloop's own homepage, pricing, sign-up.
+3. Then phase 2: production lists for suppliers, Excel/CSV/email to cart, delivery zones.
 
 Before launch: a permanent home for uploaded pictures (Railway volume or Cloudinary), and the
 rest of [security.md](security.md) "Still to do before launch".

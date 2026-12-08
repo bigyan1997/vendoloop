@@ -5,8 +5,8 @@ import Alert from '../../shared/components/Alert'
 import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
 import ImageUpload from '../../shared/components/ImageUpload'
-import { Loading, PageHeader, Section } from '../../shared/components/ui'
-import { cutoffText } from '../../shared/format'
+import { CheckboxField, Loading, PageHeader, Section } from '../../shared/components/ui'
+import { cutoffText, money, parsePrice } from '../../shared/format'
 import { brandOnDark, useTenant } from '../../shared/tenant'
 import useApi from '../../shared/useApi'
 import { ErrorAlert } from '../pricing/shared'
@@ -33,6 +33,15 @@ export default function SettingsPage() {
           {ordering.status === 'loading' && <Loading />}
           {ordering.status === 'error' && <ErrorAlert error={ordering.error} />}
           {ordering.status === 'ready' && <CutoffForm key={JSON.stringify(ordering.data)} settings={ordering.data} canEdit={owner} onSaved={ordering.setData} />}
+        </Section>
+
+        <Section
+          title="Delivery days, minimum order and payment"
+          intro="Which days you deliver, the smallest order you’ll deliver for one day, and your invoice terms. You can give a customer their own minimum or terms on their page."
+        >
+          {ordering.status === 'loading' && <Loading />}
+          {ordering.status === 'error' && <ErrorAlert error={ordering.error} />}
+          {ordering.status === 'ready' && <TermsForm key={JSON.stringify(ordering.data)} settings={ordering.data} canEdit={owner} onSaved={ordering.setData} />}
         </Section>
 
         <Section title="Brand colour" intro="Replaces Vendoloop orange on buttons and links across your ordering site. Pick a colour dark enough for white text on it to be easy to read.">
@@ -111,6 +120,98 @@ function CutoffForm({ settings, canEdit, onSaved }) {
         <div className="flex justify-end">
           <Button type="submit" busy={state.busy}>
             Save cutoff
+          </Button>
+        </div>
+      )}
+    </form>
+  )
+}
+
+// 0 = Monday, as the API stores them.
+const DELIVERY_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+function TermsForm({ settings, canEdit, onSaved }) {
+  const [days, setDays] = useState(settings.delivery_weekdays)
+  const [minimum, setMinimum] = useState(Number(settings.minimum_order) > 0 ? settings.minimum_order : '')
+  const [terms, setTerms] = useState(String(settings.payment_terms_days))
+  const [email, setEmail] = useState(settings.orders_email)
+  const [state, setState] = useState({ busy: false, error: null })
+  const minimumValue = minimum.trim() === '' ? '0.00' : parsePrice(minimum)
+  const termsValid = /^\d{1,2}$/.test(terms) && Number(terms) <= 90
+
+  function toggle(day) {
+    setDays((d) => (d.includes(day) ? d.filter((x) => x !== day) : [...d, day].sort()))
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    setState({ busy: true, error: null })
+    try {
+      onSaved(
+        await apiPatch('tenant-settings/ordering', {
+          delivery_weekdays: days,
+          minimum_order: minimumValue,
+          payment_terms_days: Number(terms),
+          orders_email: email.trim(),
+        }),
+      )
+    } catch (error) {
+      setState({ busy: false, error })
+    }
+  }
+
+  const fields = state.error?.fieldErrors?.() || {}
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+      {state.error && !Object.keys(fields).length && <ErrorAlert error={state.error} />}
+      <fieldset>
+        <legend className="text-sm font-bold text-ink">Delivery days</legend>
+        <p className="mt-0.5 text-sm text-muted">Customers can only choose these days. Each product’s cutoff still applies.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-4">
+          {DELIVERY_DAYS.map((name, i) => (
+            <CheckboxField key={name} label={name} checked={days.includes(i)} disabled={!canEdit} onChange={() => toggle(i)} />
+          ))}
+        </div>
+        {(fields.delivery_weekdays || days.length === 0) && (
+          <p className="mt-2 text-sm font-semibold text-danger">{fields.delivery_weekdays || 'Choose at least one day.'}</p>
+        )}
+      </fieldset>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Minimum order per delivery day (ex GST)"
+          hint={minimumValue && Number(minimumValue) > 0 ? `A customer’s orders for one day must add up to ${money(minimumValue)}.` : 'Leave empty for no minimum.'}
+          inputMode="decimal"
+          placeholder="No minimum"
+          disabled={!canEdit}
+          value={minimum}
+          onChange={(e) => setMinimum(e.target.value)}
+          error={(minimum.trim() && !minimumValue && 'Enter an amount like 80 or 80.00.') || fields.minimum_order}
+        />
+        <Field
+          label="Payment terms (days)"
+          hint="Orders are on account: the invoice is due this many days later. 0 to 90."
+          inputMode="numeric"
+          disabled={!canEdit}
+          value={terms}
+          onChange={(e) => setTerms(e.target.value.trim())}
+          error={(!termsValid && 'A whole number from 0 to 90.') || fields.payment_terms_days}
+        />
+        <Field
+          label="Send new orders to (optional)"
+          hint="Without one, new orders are emailed to the owner and staff."
+          type="email"
+          placeholder="orders@yourbusiness.com.au"
+          disabled={!canEdit}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={fields.orders_email}
+          className="sm:col-span-2"
+        />
+      </div>
+      {canEdit && (
+        <div className="flex justify-end">
+          <Button type="submit" busy={state.busy} disabled={!days.length || (minimum.trim() && !minimumValue) || !termsValid}>
+            Save
           </Button>
         </div>
       )}

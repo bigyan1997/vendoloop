@@ -1,6 +1,7 @@
 from datetime import time
+from decimal import Decimal
 
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from common.richtext import empty_doc
@@ -8,6 +9,7 @@ from common.validators import validate_abn, validate_au_phone
 
 from .validators import (
     validate_delivery_areas,
+    validate_delivery_weekdays,
     validate_hex_color,
     validate_landing_about,
     validate_tenant_slug,
@@ -43,6 +45,13 @@ def cover_path(tenant: "Tenant", filename: str) -> str:
     return f"tenants/{tenant.pk}/cover/{filename}"
 
 
+MAX_PAYMENT_TERMS_DAYS = 90
+
+
+def default_delivery_weekdays() -> list[int]:
+    return [0, 1, 2, 3, 4]  # Monday to Friday
+
+
 class Tenant(models.Model):
     """A wholesaler using Vendoloop. Its slug is its subdomain: {slug}.vendoloop.com.au."""
 
@@ -75,6 +84,30 @@ class Tenant(models.Model):
     default_cutoff_time = models.TimeField(
         default=time(14, 0), help_text="Sydney time on that day, e.g. 14:00."
     )
+    # Ordering (orders module). TODO(phase2): delivery zones replace delivery_weekdays.
+    delivery_weekdays = models.JSONField(
+        default=default_delivery_weekdays,
+        validators=[validate_delivery_weekdays],
+        help_text="0 = Monday ... 6 = Sunday.",
+    )
+    minimum_order = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+        help_text="Ex GST, for one delivery date (all of a customer's orders that day). 0 = none.",
+    )
+    payment_terms_days = models.PositiveSmallIntegerField(
+        default=14,
+        validators=[MaxValueValidator(MAX_PAYMENT_TERMS_DAYS)],
+        help_text="On account: invoices are due this many days after delivery.",
+    )
+    orders_email = models.EmailField(
+        blank=True, help_text="Where new-order emails go. Blank = the owners and staff."
+    )
+    # The next order number for this wholesaler. Only orders.services touches it, with the
+    # tenant row locked, so numbers never repeat or skip.
+    next_order_number = models.PositiveIntegerField(default=1001)
 
     # The public landing page (the front page of their site for people not signed in).
     # All optional: blank fields fall back to sensible text, or the section is hidden.

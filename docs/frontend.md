@@ -18,8 +18,11 @@ On load the app calls `GET /api/v1/tenant-config`:
 src/
   App.jsx               picks marketing site or wholesaler portal
   marketing/            Vendoloop's own site
-  portal/               the café portal: sign-in, status pages, catalogue
-  admin/                the wholesaler admin (/admin): layout, dashboard, two-factor setup
+  portal/               the café portal: sign-in, status pages, catalogue, cart (cart.jsx),
+                        my orders, one order; CustomerLayout = header with the menu + footer
+  admin/                the wholesaler admin (/admin): layout, dashboard, two-factor setup.
+                        Loaded only when someone opens /admin (customers never download it)
+    orders/             orders by delivery day, one order (change, add, cancel, delivered)
     cafes/              café list, approval, details (helpers.js = non-UI helpers)
     catalog/            products + sizes, categories, suppliers
     pricing/            price lists, groups, café prices (ErrorAlert lives in shared.jsx)
@@ -30,10 +33,12 @@ src/
     api.js              API client (token in memory, auto refresh, upload, download)
     useApi.js           load one GET endpoint: {status, data, error, reload, setData}
     format.js           money ("$4.50"), percent, parsePrice, packText,
-                        auDate/auDateTime (DD/MM/YYYY, Sydney time), cutoffText
+                        auDate/auDateTime (DD/MM/YYYY, Sydney time), cutoffText,
+                        sydneyToday, shortDay/longDay/auDay (delivery dates, no time-zone shift)
+    orders.js           order statuses (labels, badge colours), groupByDate, sumMoney
     auth.jsx            who is signed in: AuthProvider, useAuth(), accessFor()
     tenant.jsx          which wholesaler: TenantProvider, useTenant(), branding
-    components/         Button, Field, Alert, Turnstile, PoweredBy, TenantMark,
+    components/         Button, Field, Alert, Turnstile, PoweredBy, TenantMark, QtyStepper,
                         CsvImportDialog (check file → import, used by every CSV import),
                         ui.jsx (PageHeader, Card, Badge, Dialog, ConfirmDialog, Section,
                         SelectField, TextAreaField, CheckboxField, Toggle, ...)
@@ -73,11 +78,20 @@ What `/` shows (`accessFor(me)` in `shared/auth.jsx`):
 
 | Person | Page |
 |---|---|
-| Approved café | Catalogue: categories → products → sizes, **their own prices** and bigger-order deals, search, GST-free / + GST. Longer or formatted descriptions get a **More details** button that opens the full description |
+| Approved café | Catalogue: categories → products → sizes, **their own prices** and bigger-order deals, search, GST-free / + GST. Longer or formatted descriptions get a **More details** button that opens the full description. Each size has **Add**, which turns into a − / + quantity stepper; a bar at the bottom leads to the cart. Paused customers see prices but no Add buttons |
 | Pending café | "Your account is waiting for approval" |
 | Rejected café | "Your application wasn't approved" |
 | Wholesaler owner/staff | Sent to `/admin` |
 | Signed in but no account here | "No account here yet" |
+
+Signed-in customers (and staff viewing as one) also have, in the header menu **Products · My
+orders · Cart (count)**:
+
+| Address | Shows |
+|---|---|
+| `/cart` | The cart: delivery day buttons (the next 12 delivery days, with what's already ordered that day), each product with a stepper, its price for that quantity and its cutoff ("order or change by …"), or **"Too late for Tue 08/12"** (struck-through price, not counted). Summary: subtotal ex GST, GST, total, the minimum ("Add $17.50 more" or "Minimum reached"), reference and note, payment terms, **Place order** (disabled until everything is fine). Prices come from `orders/quote` a moment after each change |
+| `/orders` | Upcoming / Past, grouped by delivery day ("2 orders, one delivery") |
+| `/orders/<number>` | One order: each product with a stepper and **Save quantity** until its cutoff (then "Locked"), **Remove** (not on the last product), removed products, totals, **Order more for this day** (sets the cart to that day), same-delivery orders, and **Need to cancel?** with the wholesaler's phone and email |
 
 **These checks only choose a page. The server enforces every rule:** a pending café calling
 the catalogue API directly still gets 403.
@@ -86,8 +100,8 @@ the catalogue API directly still gets 403.
 
 Charcoal sidebar with the wholesaler's logo and name (white-label: Vendoloop is only the small
 "Powered by" line), the page on the light canvas. On phones the sidebar folds into a top bar
-with a Menu button. A **Website** section holds Landing page and Pages. Only screens that exist are in the menu (orders and standing orders join
-when they're built).
+with a Menu button. A **Website** section holds Landing page and Pages. Only screens that exist are in the menu (standing orders join when they're
+built).
 
 **Two-factor first.** If the person hasn't turned it on, `/admin` shows the setup instead
 (key to type into their authenticator app + "open in app" link → 6-digit code → backup codes
@@ -95,9 +109,11 @@ shown once). The API refuses admin calls without it anyway.
 
 | Address | Shows |
 |---|---|
-| `/admin` | Dashboard: cafés waiting for approval, open invitations, plan usage (cafés, products, price lists, admin users) against the limits |
+| `/admin` | Dashboard: **orders for today and tomorrow** (orders, customers, total ex GST), cafés waiting for approval, open invitations, plan usage (cafés, products, price lists, admin users) against the limits |
+| `/admin/orders` | Orders grouped by delivery day (count, customers and total ex GST per day): **Upcoming / Today / Tomorrow / Past / All**, status filter, search (order number, customer, reference), `?customer=<id>` for one customer, **Export CSV** of what's shown. Filters are in the address, so links open the right view |
+| `/admin/orders/<number>` | One order: **Change** quantity, **Remove**, **Add product** (search the catalogue; at the customer's price), flags (changed after cutoff, late removal), removed products, totals, who placed it (and "Your team" when placed with View as customer), reference, note, terms, same-delivery orders, **Cancel order** (reason required, emailed) and **Mark delivered** (from the delivery day) |
 | `/admin/cafes` | Customers by status, a quick search (name, contact, email, phone, suburb, postcode, ABN, reference code), a folding filter panel (state, type, price list, group, privacy group, ordering paused, last signed in), **Export CSV** of exactly what's shown, **Add a customer** |
-| `/admin/cafes/<id>` | One customer: approve or decline, **View as customer**, edit details (incl. reference code and type), pause/resume ordering, privacy groups, the people who order + **Invite someone** |
+| `/admin/cafes/<id>` | One customer: approve or decline, **View as customer**, edit details (incl. reference code and type), their latest **orders**, pause/resume ordering, **their own minimum order and payment terms** (empty = your defaults), privacy groups, the people who order + **Invite someone** |
 | `/admin/cafe-types` | Customer types (the wholesaler's own list) |
 | `/admin/privacy-groups` | Privacy groups, with how many products and customers each has |
 | `/admin/products` | Products (in catalogue / archived), category and "who sees it" filters, search by name or SKU, **CSV import**, and **CSV export in the import format** (edit in Excel, import back) |
@@ -109,7 +125,7 @@ shown once). The API refuses admin calls without it anyway.
 | `/admin/pages` | Their own pages: status, where each is shown, **View** (published pages, new tab), up/down to change the menu order, plan usage ("3 of 10 pages"), **New page** (hidden at the limit, with a note) |
 | `/admin/pages/new`, `/admin/pages/<id>` | The page editor: title, address (filled in from the title until you change it), Draft/Published, top menu / footer, then the **rich-text editor** and an **Edit / Preview** switch. Photos can be added once the page is created. Leaving with unsaved changes asks first. Staff see it read-only |
 | `/admin/landing` | The landing page's cover photo and words: small line, headline, intro, about, delivery areas (add/remove rows), phone and email, plus **View your page** (`/welcome`). Staff see it read-only |
-| `/admin/settings` | Default order cutoff with a worked example, brand colour with a live preview and a contrast warning. Staff see them read-only |
+| `/admin/settings` | Default order cutoff with a worked example; **delivery days, minimum order, payment terms and where new-order emails go**; brand colour with a live preview and a contrast warning. Staff see them read-only |
 | `/admin/account` | Change password, new backup codes (needs an app code), signed-in devices (sign out one or all others) |
 | `/admin/pricing/cafes` | Every café with its price list and group (change them right in the table) |
 | `/admin/pricing/cafes/<id>` | One café: list and group, prices just for them, and a **price check** showing the price and which of the four rules set it |

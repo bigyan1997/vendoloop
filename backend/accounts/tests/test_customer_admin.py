@@ -301,3 +301,67 @@ class TestAdminSendsResetLink:
             f"{CUSTOMERS}/{cafe.id}/send-password-reset", {"email": "a@b.test"}
         )
         assert r.status_code == 403
+
+
+class TestOrderingTerms:
+    """A customer's own minimum order and payment terms; blank = the wholesaler's."""
+
+    def test_set_and_clear(self, admin, tenant):
+        cafe = CustomerFactory(tenant=tenant)
+        r = admin.patch(
+            f"{CUSTOMERS}/{cafe.id}",
+            {"minimum_order_override": "0.00", "payment_terms_days_override": 30},
+        )
+        assert r.status_code == 200, r.json()
+        assert (r.json()["minimum_order_override"], r.json()["payment_terms_days_override"]) == (
+            "0.00",
+            30,
+        )
+        r = admin.patch(
+            f"{CUSTOMERS}/{cafe.id}",
+            {"minimum_order_override": None, "payment_terms_days_override": None},
+        )
+        cafe.refresh_from_db()
+        assert cafe.minimum_order_override is None and cafe.payment_terms_days_override is None
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"minimum_order_override": "-5"},
+            {"payment_terms_days_override": 91},
+            {"payment_terms_days_override": -1},
+        ],
+    )
+    def test_bad_values_are_refused(self, admin, tenant, data):
+        cafe = CustomerFactory(tenant=tenant)
+        assert admin.patch(f"{CUSTOMERS}/{cafe.id}", data).status_code == 400
+
+    def test_cafes_cant_set_their_own_terms(self, client, tenant):
+        membership = CafeMembershipFactory(customer__tenant=tenant, customer__status="approved")
+        api = cafe_login(client, membership)
+        r = api.patch(f"{CUSTOMERS}/{membership.customer.id}", {"minimum_order_override": "0"})
+        assert r.status_code == 403
+
+
+def test_new_application_email_links_to_the_customer_page(
+    tenant, django_capture_on_commit_callbacks
+):
+    from django.core import mail
+
+    from accounts.tests.factories import StaffMembershipFactory
+
+    StaffMembershipFactory(tenant=tenant, role=Role.TENANT_OWNER)
+    cafe = CustomerFactory(tenant=tenant, status=Customer.Status.PENDING)
+    services._notify_admins_of_application(cafe)
+    assert f"/admin/cafes/{cafe.pk}" in mail.outbox[0].body
+
+
+def test_audit_log_stores_money_and_dates_as_text(tenant):
+    from datetime import date
+    from decimal import Decimal
+
+    from accounts.audit import record
+
+    event = record("x.y", tenant=tenant, amount=Decimal("12.50"), day=date(2026, 12, 8))
+    event.refresh_from_db()
+    assert event.data == {"amount": "12.50", "day": "2026-12-08"}

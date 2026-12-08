@@ -40,6 +40,11 @@ phase 3; their page limits are Starter 3, Pro unlimited.
 | `landing_about` | "About you" as formatted text (rich-text JSON, `simple` profile: paragraphs, lists, bold, italic, underline, links; 3,000 characters; see [common.md](common.md)). Empty hides the section. Plain text was converted by migration `0006_landing_about_rich_text` |
 | `landing_delivery_areas` | `[{"area": "Inner West", "days": "Mon – Sat"}]`, up to 20 rows of exactly those two keys (each up to 80 characters, area required). Typed in until real delivery zones exist (phase 2) |
 | `landing_phone`, `landing_email` | Contact details shown on the landing page. Optional |
+| `delivery_weekdays` | Days they deliver, `0` = Monday ... `6` = Sunday. Default Monday to Friday. At least one |
+| `minimum_order` | Smallest order per customer per delivery day, ex GST. `0` = none (default) |
+| `payment_terms_days` | Invoice terms for orders on account, 0 to 90 days. Default 14 |
+| `orders_email` | Where "New order" emails go. Empty = the owner and staff |
+| `next_order_number` | The next order number (starts at 1001). Only `services.take_order_number()` changes it, with the row locked |
 
 ### `TenantModel` (in `common/models.py`)
 
@@ -94,13 +99,13 @@ Vercel rewrite exists.
 
 | Method | URL | Who | Notes |
 |---|---|---|---|
-| GET | `/api/v1/tenant-config` | Anyone | 404 on the root domain. Also returns `default_cutoff {days_before, time}` `landing {eyebrow, headline, intro, about, delivery_areas, phone, email, cover_url}` and `menu` (published pages for the top menu and footer, see [pages.md](pages.md)), which are public on purpose (the site shows them) |
+| GET | `/api/v1/tenant-config` | Anyone | 404 on the root domain. Also returns `default_cutoff {days_before, time}`, `delivery_weekdays`, `landing {eyebrow, headline, intro, about, delivery_areas, phone, email, cover_url}` and `menu` (published pages for the top menu and footer, see [pages.md](pages.md)), which are public on purpose (the site shows them) |
 | POST, DELETE | `/api/v1/tenant-settings/logo` | Owner only (2FA on, 30 an hour) | POST a file in form field `file` (JPG, PNG or WebP, up to 2 MB); DELETE goes back to initials. Returns `{logo_url}`. Audit-logged (`tenant.logo.updated` / `removed`) |
 | POST, DELETE | `/api/v1/tenant-settings/cover` | Owner only (2FA on, 30 an hour) | Same for the landing cover photo (up to 5 MB). Returns `{cover_url}` |
 | GET | `/api/v1/tenant-settings/landing` | Owner or staff (2FA on) | The landing page fields (`landing_*`) |
 | PATCH | `/api/v1/tenant-settings/landing` | Owner only (2FA on) | Any of the `landing_*` fields. Text is trimmed; delivery-area rows left completely empty are dropped. Audit-logged (`tenant.landing.updated`, with which fields changed) |
-| GET | `/api/v1/tenant-settings/ordering` | Owner or staff (2FA on) | The default cutoff |
-| PATCH | `/api/v1/tenant-settings/ordering` | Owner only (2FA on) | `{"default_cutoff_days_before": 1, "default_cutoff_time": "14:00"}`. Audit-logged |
+| GET | `/api/v1/tenant-settings/ordering` | Owner or staff (2FA on) | The default cutoff, `delivery_weekdays`, `minimum_order`, `payment_terms_days`, `orders_email` |
+| PATCH | `/api/v1/tenant-settings/ordering` | Owner only (2FA on) | Any of those, e.g. `{"default_cutoff_days_before": 1, "default_cutoff_time": "14:00", "delivery_weekdays": [0, 2, 4], "minimum_order": "80.00"}`. Delivery days are saved sorted. Audit-logged |
 | GET | `/api/v1/tenant-settings/branding` | Owner or staff (2FA on) | `{"brand_color": "#2F6B3A"}`, or `""` for Vendoloop orange |
 | PATCH | `/api/v1/tenant-settings/branding` | Owner only (2FA on) | Only `#RRGGBB` is accepted. Audit-logged (`tenant.branding.updated`). Logo upload comes with Cloudinary |
 | GET | `/api/v1/tenant-settings/overview` | Owner or staff (2FA on) | The admin dashboard: `plan`, `usage` (`customers`, `products`, `price_lists`, `admin_users`, `pages`: `{used, limit}`, `null` = unlimited), `attention` (`pending_customers`, `open_invitations`), `customers` (pending / approved / rejected, plus `paused` = approved ones on hold), `products` (shown / hidden / archived) |

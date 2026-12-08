@@ -9,6 +9,7 @@ import { auDate, auDateTime } from '../../shared/format'
 import useApi from '../../shared/useApi'
 import { ErrorAlert } from '../pricing/shared'
 import BusinessFields from './BusinessFields'
+import { OrderingTerms, RecentOrders } from './CafeOrdering'
 import ViewAsButton from './ViewAsButton'
 import { CAFE_STATUS, DETAIL_KEYS } from './helpers'
 
@@ -125,7 +126,11 @@ function Cafe({ cafe, onChange }) {
           )}
         </Section>
 
+        {cafe.status === 'approved' && <RecentOrders cafe={cafe} />}
+
         {cafe.status === 'approved' && <OrderingHold cafe={cafe} onChange={onChange} />}
+
+        {cafe.status === 'approved' && <OrderingTerms cafe={cafe} onChange={onChange} />}
 
         {cafe.status === 'approved' && <PrivacyGroups cafeId={cafe.id} />}
 

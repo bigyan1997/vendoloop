@@ -6,9 +6,12 @@
 - AuditEvent: who did what, when, from where (approvals, rejections, ...).
 """
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -170,7 +173,21 @@ class Customer(TenantModel):
         related_name="+",
     )
 
-    # TODO(orders): payment terms and minimum order.
+    # Ordering terms for this customer. Empty = the wholesaler's own setting.
+    minimum_order_override = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.00"))],
+        help_text="Ex GST, per delivery date. Empty = the wholesaler's minimum; 0 = none.",
+    )
+    payment_terms_days_override = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(90)],
+        help_text="Days to pay after delivery. Empty = the wholesaler's terms.",
+    )
 
     class Meta:
         ordering = ["business_name"]

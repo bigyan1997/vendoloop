@@ -34,7 +34,8 @@ class _ReadAdminWriteOwner(IsTenantOwner):
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated, _ReadAdminWriteOwner])
 def ordering_settings_view(request):
-    """The default cutoff: {"default_cutoff_days_before": 1, "default_cutoff_time": "14:00"}"""
+    """Default cutoff, delivery weekdays (0 = Monday), minimum order (ex GST, per delivery
+    date), payment terms in days and the email new orders go to."""
     tenant = request.tenant
     if request.method == "PATCH":
         serializer = OrderingSettingsSerializer(tenant, data=request.data, partial=True)

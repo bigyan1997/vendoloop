@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { useAuth } from '../shared/auth'
 import { Card, Loading, PageHeader } from '../shared/components/ui'
+import { longDay, money, plural } from '../shared/format'
 import useApi from '../shared/useApi'
 import { ErrorAlert } from './pricing/shared'
 
@@ -12,10 +13,11 @@ const USAGE = [
 ]
 
 const SHORTCUTS = [
+  { to: '/admin/orders', title: 'Orders', text: 'Every order by delivery day: change, cancel, mark delivered, export.' },
   { to: '/admin/cafes', title: 'Customers', text: 'Approve applications, add customers and invite their staff.' },
   { to: '/admin/products', title: 'Products', text: 'Your catalogue: sizes, prices, GST and cutoffs. Import from a CSV.' },
   { to: '/admin/pricing/cafes', title: 'Customer prices', text: 'Price lists, group discounts and prices for one customer.' },
-  { to: '/admin/settings', title: 'Ordering & branding', text: 'Your default order cutoff and the colour customers see.' },
+  { to: '/admin/settings', title: 'Ordering & branding', text: 'Delivery days, cutoff, minimum order, payment terms and your colour.' },
 ]
 
 // The admin home: what needs doing now, then how much of the plan is in use.
@@ -27,6 +29,7 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader eyebrow="Dashboard" title={firstName ? `G’day, ${firstName}` : 'Dashboard'} intro="What needs your attention, and how your account is set up." />
+      <OrdersToday />
       <div className="mt-8">
         {overview.status === 'loading' && <Loading />}
         {overview.status === 'error' && <ErrorAlert error={overview.error} />}
@@ -186,5 +189,47 @@ function UsageMeter({ label, to, used, limit }) {
       )}
       {full && <p className="mt-2 text-sm font-semibold text-danger">At your plan limit</p>}
     </Link>
+  )
+}
+
+// Open orders for today and tomorrow (not delivered or cancelled), and everything upcoming.
+function OrdersToday() {
+  const summary = useApi('orders/admin/summary')
+  if (summary.status !== 'ready') return null
+  const { today, tomorrow, upcoming } = summary.data
+  return (
+    <section aria-labelledby="orders-today" className="mt-8">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="orders-today" className="text-xl">
+          Orders
+        </h2>
+        <Link to="/admin/orders" className="inline-flex min-h-11 items-center text-sm font-bold text-primary hover:underline">
+          All upcoming orders ({upcoming})
+        </Link>
+      </div>
+      <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <DayCard label="Today" view="today" day={today} />
+        <DayCard label="Tomorrow" view="tomorrow" day={tomorrow} />
+      </div>
+    </section>
+  )
+}
+
+function DayCard({ label, view, day }) {
+  return (
+    <Card className="p-5">
+      <Link to={`/admin/orders?view=${view}`} className="group block">
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary">
+          {label} · {longDay(day.date)}
+        </p>
+        <p className="mt-2 text-3xl font-extrabold tracking-[-0.03em] text-ink">
+          {day.orders} {plural('order', 'orders')(day.orders)}
+        </p>
+        <p className="mt-1 text-[15px] text-muted">
+          {day.customers} {plural('customer', 'customers')(day.customers)} · {money(day.total)} ex GST
+        </p>
+        <p className="mt-3 text-sm font-bold text-primary group-hover:underline">See the orders</p>
+      </Link>
+    </Card>
   )
 }

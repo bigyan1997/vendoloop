@@ -1,3 +1,6 @@
+import json
+
+from django.core.serializers.json import DjangoJSONEncoder
 from django.http import HttpRequest
 
 from .models import AuditEvent
@@ -11,7 +14,9 @@ def client_ip(request: HttpRequest | None) -> str | None:
 
 
 def record(action: str, *, tenant=None, actor=None, target=None, request=None, **data):
-    """Write one audit entry, e.g. record("customer.approved", tenant=t, actor=u, target=c)."""
+    """Write one audit entry, e.g. record("customer.approved", tenant=t, actor=u, target=c).
+    Money, dates and times in `data` are stored as text (JSON has no type for them)."""
+    data = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
     return AuditEvent.objects.create(
         tenant=tenant,
         actor=actor if actor is not None and actor.is_authenticated else None,

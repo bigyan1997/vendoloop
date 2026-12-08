@@ -3,7 +3,7 @@
 from django.db.models import Count, F, Max, Q
 from django.utils import timezone
 
-from .models import ADMIN_ROLES, Customer, CustomerActivity, Invitation, Membership
+from .models import ADMIN_ROLES, Customer, CustomerActivity, Invitation, Membership, Role
 
 # What the wholesaler sees: never cafés still confirming their email.
 VISIBLE_STATUSES = [Customer.Status.PENDING, Customer.Status.APPROVED, Customer.Status.REJECTED]
@@ -97,3 +97,17 @@ def customer_counts(tenant) -> dict:
         rejected=Count("pk", filter=Q(status=Customer.Status.REJECTED)),
         paused=Count("pk", filter=Q(status=Customer.Status.APPROVED, ordering_paused=True)),
     )
+
+
+def customer_contact_emails(customer) -> list[str]:
+    """Everyone who orders for this customer (for order emails)."""
+    return list(
+        Membership.objects.for_tenant(customer.tenant)
+        .filter(customer=customer, role=Role.CUSTOMER_USER, is_active=True, user__is_active=True)
+        .values_list("user__email", flat=True)
+    )
+
+
+def person_name(user) -> str:
+    """How a person is named on screens and in emails: their full name, else their email."""
+    return (user.full_name or user.email) if user is not None else ""

@@ -21,6 +21,7 @@ def tenant_config(tenant: Tenant) -> dict:
             "days_before": tenant.default_cutoff_days_before,
             "time": tenant.default_cutoff_time.strftime("%H:%M"),
         },
+        "delivery_weekdays": tenant.delivery_weekdays,
         # Published pages for the site's menu and footer (pages module).
         "menu": _menu(tenant),
         "landing": {

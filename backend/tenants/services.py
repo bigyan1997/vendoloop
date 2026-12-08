@@ -17,7 +17,8 @@ def create_tenant(*, name: str, slug: str, plan_code: str = DEFAULT_PLAN_CODE, *
 
 
 def update_ordering_settings(request, tenant: Tenant, data: dict) -> Tenant:
-    """The wholesaler-wide default cutoff (the last fallback after variant and category)."""
+    """Ordering settings: the default cutoff (the last fallback after variant and category),
+    delivery days, minimum order, payment terms and where new-order emails go."""
     from accounts import audit
 
     changes = {
@@ -117,3 +118,15 @@ def update_branding(request, tenant: Tenant, data: dict) -> Tenant:
             changes=changes,
         )
     return tenant
+
+
+def take_order_number(tenant: Tenant) -> int:
+    """The next order number for this wholesaler (1001, 1002...). Locks the wholesaler's row
+    until the surrounding transaction ends, so two orders at once never get the same number
+    and a failed order doesn't leave a gap. Call inside transaction.atomic()."""
+    from django.db.models import F
+
+    locked = Tenant.objects.select_for_update().get(pk=tenant.pk)
+    number = locked.next_order_number
+    Tenant.objects.filter(pk=tenant.pk).update(next_order_number=F("next_order_number") + 1)
+    return number

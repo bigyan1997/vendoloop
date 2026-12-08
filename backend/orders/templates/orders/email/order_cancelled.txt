@@ -1,0 +1,13 @@
+{% autoescape off %}Order #{{ order.number }} cancelled
+Hi,
+
+{{ tenant.name }} has cancelled order #{{ order.number }} (delivery {{ day }}).
+{% if order.cancel_reason %}
+Reason: {{ order.cancel_reason }}
+{% endif %}
+If this isn't what you expected, please contact {{ tenant.name }}.
+
+{{ link }}
+
+{{ tenant.name }}
+{% endautoescape %}

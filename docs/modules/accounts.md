@@ -52,6 +52,8 @@ can ever match it.
 | `reference_code` | Optional account code (e.g. from the accounting system). Unique per wholesaler, ignoring case, when filled in |
 | `activity` | Optional customer type (`CustomerActivity`: the wholesaler's own list, e.g. Café, Hotel, Coffee cart). A type in use can't be deleted |
 | `ordering_paused`, `ordering_paused_note` | Ordering on hold. The customer still signs in and browses (with a "paused" message) but can't order. The note is only for the wholesaler |
+| `minimum_order_override` | Their own minimum order per delivery day (ex GST). Empty = the wholesaler's; `0` = no minimum for them |
+| `payment_terms_days_override` | Their own payment terms (0 to 90 days). Empty = the wholesaler's |
 
 Statuses:
 
@@ -105,7 +107,8 @@ signed-in devices list later.
 
 Who did what, when and from which IP: e.g. `customer.approved`. Written with
 `accounts.audit.record("customer.approved", tenant=..., actor=..., target=..., request=...)`.
-Read-only in the Django admin, even for platform staff.
+Read-only in the Django admin, even for platform staff. Money, dates and times passed as extra
+details are stored as text (`"12.50"`, `"2026-12-08"`).
 
 ## Signing in (step 2)
 
@@ -365,7 +368,8 @@ Another wholesaler's invitation returns 404. A link only works on its own wholes
 | POST | `/api/v1/accounts/customers/{id}/view-as` | Owners and staff | Start viewing as this customer (see below) |
 | POST | `/api/v1/accounts/view-as/end` | Owners and staff | Stop viewing as a customer |
 
-`PATCH customers/{id}` and `POST customers` also take `reference_code` and `activity`.
+`PATCH customers/{id}` and `POST customers` also take `reference_code`, `activity`,
+`minimum_order_override` and `payment_terms_days_override` (`null` = use the wholesaler's).
 `POST customers` takes `send_invite` (default `true`); with `false` the contact fields are
 optional and no email is sent (invite someone later from the customer's page). The
 customer list includes `last_signed_in_at`: the latest sign-in by anyone at that customer **on

@@ -63,3 +63,17 @@ def validate_delivery_areas(value) -> None:
             raise ValidationError(
                 f"Keep each area and days under {DELIVERY_AREA_TEXT_MAX} characters."
             )
+
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def validate_delivery_weekdays(value) -> None:
+    """Days of the week the wholesaler delivers: [0, 1, 2, 3, 4] = Monday to Friday."""
+    if (
+        not isinstance(value, list)
+        or not value
+        or len(set(value)) != len(value)
+        or not all(isinstance(d, int) and not isinstance(d, bool) and 0 <= d <= 6 for d in value)
+    ):
+        raise ValidationError("Choose at least one delivery day.")

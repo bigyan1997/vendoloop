@@ -71,3 +71,33 @@ export function cutoffText(days, time) {
   const when = days === 0 ? 'on the day' : `${days} ${days === 1 ? 'day' : 'days'} before`
   return `${when} at ${clock}`
 }
+
+// Today's date in Sydney as "2026-12-07" (what the API uses for delivery dates).
+export function sydneyToday(offsetDays = 0) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date())
+  if (!offsetDays) return today
+  const [y, m, d] = today.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + offsetDays)).toISOString().slice(0, 10)
+}
+
+// A delivery date ("2026-12-08") is a calendar day, not a moment: format it without any
+// time-zone shift.
+function calendarDay(iso, options) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', ...options }).format(new Date(Date.UTC(y, m - 1, d)))
+}
+
+// "2026-12-08" -> "Tue 08/12"
+export function shortDay(iso) {
+  return iso ? `${calendarDay(iso, { weekday: 'short' })} ${calendarDay(iso, { day: '2-digit', month: '2-digit' })}` : ''
+}
+
+// "2026-12-08" -> "Tuesday 08/12/2026"
+export function longDay(iso) {
+  return iso ? `${calendarDay(iso, { weekday: 'long' })} ${calendarDay(iso, { day: '2-digit', month: '2-digit', year: 'numeric' })}` : ''
+}
+
+// "2026-12-08" -> "08/12/2026"
+export function auDay(iso) {
+  return iso ? calendarDay(iso, { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+}

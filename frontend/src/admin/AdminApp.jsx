@@ -12,6 +12,8 @@ import PrivacyGroupsPage from './catalog/PrivacyGroupsPage'
 import ProductPage from './catalog/ProductPage'
 import ProductsPage from './catalog/ProductsPage'
 import SuppliersPage from './catalog/SuppliersPage'
+import OrderPage from './orders/OrderPage'
+import OrdersPage from './orders/OrdersPage'
 import CafePricingPage from './pricing/CafePricingPage'
 import CafesPage from './pricing/CafesPage'
 import GroupsPage from './pricing/GroupsPage'
@@ -46,6 +48,8 @@ export default function AdminApp() {
     <AdminLayout>
       <Routes>
         <Route index element={<DashboardPage />} />
+        <Route path="orders" element={<OrdersPage />} />
+        <Route path="orders/:number" element={<OrderPage />} />
         <Route path="cafes" element={<CafesListPage />} />
         <Route path="cafes/:id" element={<CafePage />} />
         <Route path="cafe-types" element={<CafeTypesPage />} />

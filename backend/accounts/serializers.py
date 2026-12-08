@@ -136,7 +136,7 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
             "status", "created_at", "decided_at", "decided_by", "contacts",
             "reference_code", "activity", "activity_name", "ordering_paused",
             "ordering_paused_note", "ordering_paused_by", "ordering_paused_at",
-            "last_signed_in_at",
+            "last_signed_in_at", "minimum_order_override", "payment_terms_days_override",
         ]  # fmt: skip
 
     def get_contacts(self, customer):
@@ -173,6 +173,13 @@ class AdminCustomerSerializer(BusinessSerializer):
 
     reference_code = serializers.CharField(max_length=30, required=False, allow_blank=True)
     activity = _TenantActivityField(required=False, allow_null=True)
+    # Empty (null) = use the wholesaler's own setting.
+    minimum_order_override = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=0, required=False, allow_null=True
+    )
+    payment_terms_days_override = serializers.IntegerField(
+        min_value=0, max_value=90, required=False, allow_null=True
+    )
 
     def validate_reference_code(self, value):
         return value.strip()

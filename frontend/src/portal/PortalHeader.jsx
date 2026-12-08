@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { NavLink } from 'react-router'
 import { apiPost, setViewAs } from '../shared/api'
 import { useAuth } from '../shared/auth'
 import Button from '../shared/components/Button'
 import TenantMark from '../shared/components/TenantMark'
 import { useTenant } from '../shared/tenant'
+import { useCart } from './cart'
 
 export default function PortalHeader() {
   const { tenant } = useTenant()
@@ -33,8 +35,41 @@ export default function PortalHeader() {
           )}
         </div>
       </div>
+      <CustomerNav />
     </header>
     </>
+  )
+}
+
+function CustomerNav() {
+  const cart = useCart()
+  const link = ({ isActive }) =>
+    `inline-flex min-h-11 items-center gap-2 border-b-2 px-1 text-[15px] font-bold ${isActive ? 'border-primary text-ink' : 'border-transparent text-muted hover:text-ink'}`
+  return (
+    <nav aria-label="Ordering" className="mx-auto max-w-6xl px-4 sm:px-6">
+      <ul className="-mb-px flex gap-6 overflow-x-auto">
+        <li>
+          <NavLink to="/" end className={link}>
+            Products
+          </NavLink>
+        </li>
+        <li>
+          <NavLink to="/orders" className={link}>
+            My orders
+          </NavLink>
+        </li>
+        <li>
+          <NavLink to="/cart" className={link} aria-label={`Cart, ${cart?.count || 0} ${cart?.count === 1 ? 'product' : 'products'}`}>
+            Cart
+            {cart?.count > 0 && (
+              <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-extrabold text-white">
+                {cart.count}
+              </span>
+            )}
+          </NavLink>
+        </li>
+      </ul>
+    </nav>
   )
 }
 

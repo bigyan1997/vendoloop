@@ -1,0 +1,176 @@
+"""Reads. Other apps (production, delivery, the dashboard) call these, never the models."""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.db.models import Count, Prefetch, Q, QuerySet, Sum
+
+from common.time import sydney_now, sydney_today
+from tenants.models import Tenant
+
+from .models import Order, OrderLine
+
+OPEN = [Order.Status.SUBMITTED, Order.Status.LOCKED]
+MAX_DAYS_AHEAD = 90
+
+
+def _with_lines(orders: QuerySet[Order]) -> QuerySet[Order]:
+    active = OrderLine.objects.filter(removed_at__isnull=True)
+    return orders.select_related("customer").prefetch_related(
+        Prefetch("lines", queryset=active, to_attr="active_lines"),
+        Prefetch(
+            "lines",
+            queryset=OrderLine.objects.filter(removed_at__isnull=False),
+            to_attr="removed_lines",
+        ),
+    )
+
+
+# --- Ordering terms ---------------------------------------------------------------------------
+
+
+def minimum_order(customer) -> Decimal:
+    """Ex GST, for one delivery date. The customer's own minimum, else the wholesaler's."""
+    if customer.minimum_order_override is not None:
+        return customer.minimum_order_override
+    return customer.tenant.minimum_order
+
+
+def payment_terms_days(customer) -> int:
+    if customer.payment_terms_days_override is not None:
+        return customer.payment_terms_days_override
+    return customer.tenant.payment_terms_days
+
+
+def delivery_dates(tenant: Tenant, *, count: int = 12) -> list[date]:
+    """The next `count` delivery days from today (Sydney), on the wholesaler's weekdays.
+    Whether a product can still make a date depends on its cutoff (checked per line)."""
+    days, day = [], sydney_today()
+    last = day + timedelta(days=MAX_DAYS_AHEAD)
+    while len(days) < count and day <= last:
+        if day.weekday() in tenant.delivery_weekdays:
+            days.append(day)
+        day += timedelta(days=1)
+    return days
+
+
+def is_delivery_date(tenant: Tenant, day: date) -> bool:
+    today = sydney_today()
+    return today <= day <= today + timedelta(days=MAX_DAYS_AHEAD) and (
+        day.weekday() in tenant.delivery_weekdays
+    )
+
+
+def date_total(customer, day: date, *, exclude: Order | None = None) -> Decimal:
+    """What this customer's open orders for a delivery date add up to (ex GST)."""
+    orders = Order.objects.for_tenant(customer.tenant).filter(
+        customer=customer, delivery_date=day, status__in=OPEN
+    )
+    if exclude is not None:
+        orders = orders.exclude(pk=exclude.pk)
+    return orders.aggregate(total=Sum("subtotal"))["total"] or Decimal("0.00")
+
+
+def date_totals(customer, days: list[date]) -> dict[date, Decimal]:
+    rows = (
+        Order.objects.for_tenant(customer.tenant)
+        .filter(customer=customer, delivery_date__in=days, status__in=OPEN)
+        .values("delivery_date")
+        .annotate(total=Sum("subtotal"))
+    )
+    return {r["delivery_date"]: r["total"] for r in rows}
+
+
+# --- Customers --------------------------------------------------------------------------------
+
+
+def orders_for_customer(customer, *, upcoming: bool | None = None) -> QuerySet[Order]:
+    orders = Order.objects.for_tenant(customer.tenant).filter(customer=customer)
+    today = sydney_today()
+    if upcoming is True:
+        orders = orders.filter(delivery_date__gte=today).exclude(status=Order.Status.DELIVERED)
+        orders = orders.order_by("delivery_date", "number")
+    elif upcoming is False:
+        orders = orders.filter(Q(delivery_date__lt=today) | Q(status=Order.Status.DELIVERED))
+    return _with_lines(orders)
+
+
+def order_for_customer(customer, number: int) -> Order | None:
+    return orders_for_customer(customer).filter(number=number).first()
+
+
+# --- Wholesaler admin -------------------------------------------------------------------------
+
+
+def orders_for_admin(
+    tenant: Tenant,
+    *,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    status: str = "",
+    customer_id: int | None = None,
+    search: str = "",
+) -> QuerySet[Order]:
+    orders = Order.objects.for_tenant(tenant)
+    if date_from:
+        orders = orders.filter(delivery_date__gte=date_from)
+    if date_to:
+        orders = orders.filter(delivery_date__lte=date_to)
+    now = sydney_now()
+    if status == "submitted":  # still open to changes
+        orders = orders.filter(status=Order.Status.SUBMITTED, locks_at__gt=now)
+    elif status == "locked":
+        orders = orders.filter(
+            Q(status=Order.Status.LOCKED) | Q(status=Order.Status.SUBMITTED, locks_at__lte=now)
+        )
+    elif status in (Order.Status.DELIVERED, Order.Status.CANCELLED):
+        orders = orders.filter(status=status)
+    elif status == "open":
+        orders = orders.filter(status__in=OPEN)
+    if customer_id:
+        orders = orders.filter(customer_id=customer_id)
+    search = search.strip().lstrip("#")
+    if search:
+        match = Q(customer__business_name__icontains=search) | Q(reference__icontains=search)
+        if search.isdigit():
+            match |= Q(number=int(search))
+        orders = orders.filter(match)
+    return _with_lines(orders)
+
+
+def order_for_admin(tenant: Tenant, number: int) -> Order | None:
+    return orders_for_admin(tenant).filter(number=number).first()
+
+
+def same_delivery(order: Order) -> QuerySet[Order]:
+    """The customer's other orders for the same delivery date (linked: one delivery)."""
+    return (
+        Order.objects.for_tenant(order.tenant)
+        .filter(customer=order.customer, delivery_date=order.delivery_date)
+        .exclude(pk=order.pk)
+        .order_by("number")
+    )
+
+
+def order_summary(tenant: Tenant) -> dict:
+    """For the admin dashboard: open orders for today and tomorrow, and all upcoming."""
+    today = sydney_today()
+    open_orders = Order.objects.for_tenant(tenant).filter(status__in=OPEN)
+
+    def day(d: date) -> dict:
+        row = open_orders.filter(delivery_date=d).aggregate(
+            orders=Count("id"), customers=Count("customer", distinct=True), total=Sum("subtotal")
+        )
+        return {"date": d.isoformat(), **row, "total": row["total"] or Decimal("0.00")}
+
+    upcoming = open_orders.filter(delivery_date__gte=today).count()
+    return {"today": day(today), "tomorrow": day(today + timedelta(days=1)), "upcoming": upcoming}
+
+
+def customer_order_stats(customer) -> dict:
+    orders = Order.objects.for_tenant(customer.tenant).filter(customer=customer)
+    last = orders.exclude(status=Order.Status.CANCELLED).order_by("-created_at").first()
+    return {
+        "count": orders.exclude(status=Order.Status.CANCELLED).count(),
+        "last_ordered_at": last.created_at if last else None,
+    }

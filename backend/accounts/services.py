@@ -206,7 +206,7 @@ def apply_as_existing_user(request, **business) -> Customer:
 def _notify_admins_of_application(customer: Customer) -> None:
     admins = [m.user.email for m in admin_memberships(customer.tenant)]
     emails.application_received(
-        admins, customer, tenant_url(customer.tenant, f"/admin/customers/{customer.pk}")
+        admins, customer, tenant_url(customer.tenant, f"/admin/cafes/{customer.pk}")
     )
 
 
@@ -324,7 +324,13 @@ def check_reference_code_free(tenant, code: str, *, exclude: Customer | None = N
         raise DuplicateReferenceCode()
 
 
-ADMIN_DETAIL_FIELDS = (*BUSINESS_FIELDS, "reference_code", "activity")
+ADMIN_DETAIL_FIELDS = (
+    *BUSINESS_FIELDS,
+    "reference_code",
+    "activity",
+    "minimum_order_override",
+    "payment_terms_days_override",
+)
 
 
 def _audit_value(value):

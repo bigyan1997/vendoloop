@@ -4,13 +4,27 @@ from rest_framework import serializers
 from common.richtext import clean
 
 from .models import Tenant
-from .validators import LANDING_ABOUT, validate_delivery_areas
+from .validators import LANDING_ABOUT, validate_delivery_areas, validate_delivery_weekdays
 
 
 class OrderingSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = Tenant
-        fields = ["default_cutoff_days_before", "default_cutoff_time"]
+        fields = [
+            "default_cutoff_days_before",
+            "default_cutoff_time",
+            "delivery_weekdays",
+            "minimum_order",
+            "payment_terms_days",
+            "orders_email",
+        ]
+
+    def validate_delivery_weekdays(self, value):
+        try:
+            validate_delivery_weekdays(value)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages) from error
+        return sorted(value)
 
 
 LANDING_FIELDS = [
