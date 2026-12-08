@@ -322,7 +322,7 @@ Errors come back to the wholesaler's sign-in page as `#google_error=<code>`:
 |---|---|---|---|
 | **Café** (`POST /customers`) | Owners and staff | `customers` (the café is approved straight away) | An approved café + an invite to its contact |
 | **Team member** (`POST /staff`) | **Owners only** | `admin_users`: active owners and staff **plus** invitations still open | Staff membership |
-| **First owner** | `create_tenant --owner-email` | n/a | Prints the link in the terminal |
+| **First owner** | Vendoloop: **Set up account** on a waitlist entry (Django admin), or `create_tenant --owner-email` | n/a | Set up account emails the "Your Vendoloop account is ready" welcome (`invite_owner.txt`); the command prints the link in the terminal instead |
 
 ```bash
 python manage.py create_tenant acme "Acme Bakery" --owner-email owner@acme.com.au --owner-name "Ann Lee"

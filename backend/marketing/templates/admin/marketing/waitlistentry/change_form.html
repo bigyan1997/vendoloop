@@ -1,0 +1,7 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+  {% if original and not original.tenant_id %}
+    <li><a href="{% url 'admin:marketing_waitlistentry_set_up' original.pk %}">Set up account</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

@@ -92,6 +92,28 @@ function Brand() {
   )
 }
 
+// Opens the wholesaler's public site in a new tab, so the admin stays open. /welcome is the
+// landing page for everyone (the front page sends signed-in staff back to the admin).
+function VisitSite() {
+  return (
+    <a
+      href="/welcome"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mb-6 flex min-h-11 items-center justify-between gap-2 rounded-[10px] border border-white/20 px-3 text-sm font-bold text-white transition-colors hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-flame"
+    >
+      <span className="min-w-0">
+        Visit site
+        <span className="block truncate text-xs font-normal text-on-dark">{window.location.host}</span>
+      </span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+        <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+      </svg>
+      <span className="sr-only">(opens in a new tab)</span>
+    </a>
+  )
+}
+
 function MobileBar({ menuOpen, onToggle }) {
   return (
     <div className="flex items-center justify-between gap-3 bg-ink px-4 py-3 lg:hidden">
@@ -116,9 +138,10 @@ function Sidebar({ onNavigate }) {
   const { me, signOut } = useAuth()
   return (
     <div className="flex h-full flex-col px-4 pb-6 pt-2 lg:pt-6">
-      <div className="hidden px-3 pb-6 lg:block">
+      <div className="hidden px-3 pb-4 lg:block">
         <Brand />
       </div>
+      <VisitSite />
       <nav aria-label="Admin" className="flex flex-col gap-5">
         {NAV.map((section) => (
           <div key={section.heading || 'home'}>

@@ -121,7 +121,9 @@ the catalogue API directly still gets 403.
 
 Charcoal sidebar with the wholesaler's logo and name (white-label: Vendoloop is only the small
 "Powered by" line), the page on the light canvas. On phones the sidebar folds into a top bar
-with a Menu button. A **Website** section holds Landing page and Pages. Only screens that exist are in the menu (standing orders join when they're
+with a Menu button. **Visit site** at the top of the sidebar (top of the menu on phones) opens
+the wholesaler's public landing page (`/welcome`) in a new tab, so the admin stays open; the
+front page `/` would send a signed-in owner straight back to the admin. A **Website** section holds Landing page and Pages. Only screens that exist are in the menu (standing orders join when they're
 built).
 
 **Two-factor first.** If the person hasn't turned it on, `/admin` shows the setup instead

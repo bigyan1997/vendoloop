@@ -190,13 +190,17 @@ def invite_staff(request, *, email: str, full_name: str, role: str = Role.TENANT
     return invitation
 
 
-def create_owner_invitation(tenant, *, email: str, full_name: str) -> str:
-    """For the create_tenant command: the wholesaler's first owner. Returns the link."""
+def create_owner_invitation(tenant, *, email: str, full_name: str, send: bool = False) -> str:
+    """A new wholesaler's first owner (create_tenant command, or "Set up account" in the
+    Django admin). Returns the link; with send=True it's also emailed to them, after the
+    database commit."""
     invitation = Invitation(
         tenant=tenant, email=normalise_email(email), role=Role.TENANT_OWNER, full_name=full_name
     )
     token = _issue(invitation)
     invitation.save()
+    if send:
+        _send(invitation, token)
     return invite_link(tenant, token)
 
 

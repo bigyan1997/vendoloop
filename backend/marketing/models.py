@@ -48,6 +48,14 @@ class WaitlistEntry(models.Model):
     message = models.TextField(max_length=1000, blank=True)
 
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.NEW)
+    # The wholesaler this entry became ("Set up account" in the Django admin).
+    tenant = models.OneToOneField(
+        "tenants.Tenant",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="waitlist_entry",
+    )
     staff_notes = models.TextField(blank=True)
     times_submitted = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)

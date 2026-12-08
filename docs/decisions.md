@@ -4,6 +4,16 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 08/12/2026
 
+**No separate Vendoloop admin app yet; "Set up account" lives in the Django admin.** The
+Django admin (platform staff, two-factor) is enough while there are few wholesalers and one
+or two of us. A waitlist entry becomes a wholesaler with one button. *Why:* a custom admin
+would be the most powerful part of the system and a lot to build and secure; it becomes worth
+it with Stripe billing (plans, trials, failed payments), a support person, or "view as
+wholesaler".
+
+**"Visit site" in the wholesaler admin opens `/welcome` in a new tab.** *Why:* `/` sends a
+signed-in owner back to the admin, and a new tab keeps their work open.
+
 **Vendoloop's website: a waitlist, not instant sign-up (agreed with the owner).** "Start free
 trial" and "Book a demo" save a waitlist entry and email the team; the team creates each
 account by hand. *Why:* self-serve sign-up needs Stripe billing (phase 3), and early on we

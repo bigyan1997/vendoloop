@@ -9,6 +9,7 @@ from django.core.mail import send_mail
 from django.template.loader import render_to_string
 
 from common.time import to_sydney
+from tenants.selectors import tenant_url
 
 
 def _send(template: str, to: list[str], context: dict) -> None:
@@ -59,11 +60,22 @@ def application_decided(user_emails: list[str], customer, link: str) -> None:
 
 
 def invitation(invite, link: str) -> None:
-    template = "invite_customer" if invite.customer_id else "invite_staff"
+    if invite.customer_id:
+        template = "invite_customer"
+    elif invite.role == "tenant_owner":
+        template = "invite_owner"  # a new wholesaler's first owner (set up by Vendoloop)
+    else:
+        template = "invite_staff"
     _send(
         template,
         [invite.email],
-        {"invite": invite, "tenant": invite.tenant, "customer": invite.customer, "link": link},
+        {
+            "invite": invite,
+            "tenant": invite.tenant,
+            "customer": invite.customer,
+            "link": link,
+            "site": tenant_url(invite.tenant, "/"),
+        },
     )
 
 

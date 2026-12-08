@@ -25,6 +25,7 @@ The pages themselves are in `frontend/src/marketing/` (see [frontend.md](../fron
 | `wants_demo` | Ticked by "Book a demo" |
 | `message` | Optional, 1,000 characters |
 | `status`, `staff_notes` | For the team: new → contacted → account set up / not a fit |
+| `tenant` | The wholesaler this entry became (set by **Set up account**; one entry per wholesaler) |
 | `times_submitted` | How many times they sent the form |
 
 Only platform staff see entries: **Django admin → Vendoloop website → Waitlist** (needs
@@ -32,8 +33,26 @@ two-factor). There's no API to read them.
 
 ## Functions to call
 
-`services.join_waitlist(**fields)`: saves (or updates) the entry, then after the commit emails
-the person a thank-you and the team an alert (`emails.waitlist_joined`).
+- `services.join_waitlist(**fields)`: saves (or updates) the entry, then after the commit
+  emails the person a thank-you and the team an alert (`emails.waitlist_joined`).
+- `services.set_up_account(request, entry, name=, slug=)`: turns an entry into a wholesaler.
+  All or nothing: creates the tenant on the trial plan (Growth), invites the person as its
+  **owner** (the "Your Vendoloop account is ready" email, sent after the commit), links the
+  entry to the tenant, sets its status to "Account set up" and writes
+  `waitlist.account_set_up` to the audit log. Refuses an entry that already has an account.
+
+## Setting up an account (Django admin)
+
+Open the entry in **Django admin → Vendoloop website → Waitlist** and click **Set up account**
+(top right), or tick one entry in the list and choose **Set up account for the selected entry**
+from the actions menu. The form suggests:
+
+- **Business name** without "Pty Ltd" (cafés see this name everywhere on the site)
+- **Web address** from that name, e.g. `harbour-bakehouse` → `harbour-bakehouse.vendoloop.com.au`
+
+Both can be changed. A bad or taken address shows an error and creates nothing. Only
+superusers (or staff given "Can add tenant") can do it. Afterwards the button disappears and
+the entry shows the wholesaler it became.
 
 ## API endpoints
 
@@ -79,6 +98,11 @@ Add-ons: extra reps, extra users, onboarding.
 - Throttle rates `waitlist_ip` and `waitlist_email` in `config/settings/base.py`.
 
 ## Tests
+
+`marketing/tests/test_set_up_account.py` (15 tests): creates the wholesaler, owner invite and
+welcome email, audit entry; the button and suggestions; bad, reserved and taken addresses
+create nothing; can't set up twice; the list action; staff without the permission and
+signed-out people are refused; the `create_tenant` command still only prints the link.
 
 `marketing/tests/test_waitlist.py` (25 tests): saving and both emails, no alert without an
 address, updating instead of duplicating, same answer for new/existing emails, optional

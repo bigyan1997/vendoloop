@@ -31,6 +31,8 @@ they're printed in Terminal 1. Copy the link from there.
 3. You land on the **Dashboard**: orders for today and tomorrow, customers waiting for
    approval, open invitations, and plan usage (customers, products, price lists, admin users,
    pages) against your plan's limits.
+4. **Visit site** at the top of the sidebar opens your public site in a new tab, the way
+   visitors and cafés see it.
 
 ## 2. Customers (Admin → Customers)
 
@@ -174,7 +176,10 @@ The main address, with no wholesaler in front, is Vendoloop's own website.
   in their business details. They get a thank-you email and you get "New waitlist entry"
   (both printed in Terminal 1 in development). See every entry in the Django admin
   (http://localhost:8001/django-admin/ → **Waitlist**), where you can set its status and add
-  notes. Then create their account with `create_tenant` (see "Before you start").
+  notes. To give them an account, open the entry and click **Set up account** (top right):
+  check the business name and web address it suggests, then **Create account and send
+  invitation**. They get an email to choose their password, and the entry is marked
+  "Account set up".
 - **Log in** (`/login`): type `northside` and it takes you to Northside's own sign-in page.
 - A wrong wholesaler address (e.g. http://nosuch.localhost:5174) says "No wholesaler at this
   address".

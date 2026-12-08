@@ -1,0 +1,15 @@
+{% autoescape off %}Your Vendoloop account for {{ tenant.name }} is ready
+Hi{% if invite.full_name %} {{ invite.full_name }}{% endif %},
+
+Your Vendoloop account for {{ tenant.name }} is set up, with a 14-day free trial of Growth. No card is needed.
+
+Choose your password here:
+{{ link }}
+
+The link works once and expires in 7 days. After that, you'll set up two-factor sign-in with an authenticator app, which keeps your account safe.
+
+Your ordering site, where your cafés will order from you:
+{{ site }}
+
+Vendoloop
+{% endautoescape %}
