@@ -1,12 +1,33 @@
 from rest_framework import serializers
 
+from catalog.options import MAX_CHOICE, MAX_NAME, MAX_OPTIONS
+
 from .models import MAX_QUANTITY, Order, OrderLine
 from .selectors import same_delivery
+
+
+class OptionsField(serializers.DictField):
+    """{"Cut": "Thin 14mm"}: checked against the product in the services."""
+
+    def __init__(self, **kwargs):
+        super().__init__(
+            child=serializers.CharField(max_length=MAX_CHOICE),
+            required=False,
+            default=dict,
+            **kwargs,
+        )
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        if len(value) > MAX_OPTIONS or any(len(k) > MAX_NAME for k in value):
+            raise serializers.ValidationError("Too many options.")
+        return value
 
 
 class LineInSerializer(serializers.Serializer):
     variant = serializers.IntegerField(min_value=1)
     quantity = serializers.IntegerField(min_value=1, max_value=MAX_QUANTITY)
+    options = OptionsField()
 
 
 class QuoteInSerializer(serializers.Serializer):
@@ -34,7 +55,7 @@ class LineSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderLine
         fields = [
-            "id", "variant", "sku", "product_name", "variant_name", "unit", "pack_size",
+            "id", "variant", "sku", "product_name", "variant_name", "options", "unit", "pack_size",
             "quantity", "unit_price", "gst_applicable", "line_total", "line_gst", "lock_at",
             "changed_after_cutoff", "removed_at", "late_removal", "can_change",
         ]  # fmt: skip
@@ -128,6 +149,7 @@ class QuoteSerializer(serializers.Serializer):
             "lines": [
                 {
                     "variant": line.variant_id,
+                    "options": dict(line.options),
                     "quantity": line.quantity,
                     "unit_price": str(line.unit_price),
                     "line_total": str(line.line_total),

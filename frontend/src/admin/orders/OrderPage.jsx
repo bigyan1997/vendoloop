@@ -4,9 +4,9 @@ import { apiDelete, apiPatch, apiPost } from '../../shared/api'
 import Alert from '../../shared/components/Alert'
 import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
-import { Badge, Card, ConfirmDialog, Dialog, Loading, PageHeader, TextAreaField } from '../../shared/components/ui'
+import { Badge, Card, ConfirmDialog, Dialog, Loading, PageHeader, SelectField, TextAreaField } from '../../shared/components/ui'
 import { auDateTime, longDay, money, packText, plural, sydneyToday } from '../../shared/format'
-import { isOpen, ORDER_STATUS } from '../../shared/orders'
+import { isOpen, ORDER_STATUS, sizeText } from '../../shared/orders'
 import useApi from '../../shared/useApi'
 import { useVariants } from '../pricing/helpers'
 import { ErrorAlert, VariantPicker } from '../pricing/shared'
@@ -94,7 +94,7 @@ function Order({ order, onChange }) {
                 {order.removed_lines.map((line) => (
                   <li key={line.id} className="flex flex-wrap items-center gap-2">
                     <s>
-                      {line.product_name} · {line.variant_name} × {line.quantity}
+                      {line.product_name} · {sizeText(line)} × {line.quantity}
                     </s>
                     · removed {auDateTime(line.removed_at)}
                     {line.late_removal && <Badge tone="warning">Late removal</Badge>}
@@ -217,7 +217,7 @@ function Line({ order, line, onChange }) {
       <div className="min-w-0 flex-1">
         <p className="font-bold text-ink">{line.product_name}</p>
         <p className="text-sm text-muted">
-          {line.variant_name} · {packText(line)} · {line.sku} · {money(line.unit_price)} each{line.gst_applicable ? ' + GST' : ', GST-free'}
+          {sizeText(line)} · {packText(line)} · {line.sku} · {money(line.unit_price)} each{line.gst_applicable ? ' + GST' : ', GST-free'}
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
           {open && (pastCutoff ? `Past cutoff (${auDateTime(line.lock_at)})` : `Cutoff ${auDateTime(line.lock_at)}`)}
@@ -229,10 +229,10 @@ function Line({ order, line, onChange }) {
         <p className="w-24 text-right font-extrabold tabular-nums text-ink">{money(line.line_total)}</p>
         {open && (
           <div className="flex gap-1">
-            <Button variant="ghost" onClick={() => setEditing(true)} aria-label={`Change quantity of ${line.product_name} ${line.variant_name}`}>
+            <Button variant="ghost" onClick={() => setEditing(true)} aria-label={`Change quantity of ${line.product_name} ${sizeText(line)}`}>
               Change
             </Button>
-            <Button variant="ghost" onClick={() => setRemoving(true)} aria-label={`Remove ${line.product_name} ${line.variant_name}`}>
+            <Button variant="ghost" onClick={() => setRemoving(true)} aria-label={`Remove ${line.product_name} ${sizeText(line)}`}>
               Remove
             </Button>
           </div>
@@ -250,7 +250,7 @@ function Line({ order, line, onChange }) {
           setRemoving(false)
         }}
       >
-        {line.variant_name} × {line.quantity} comes off order #{order.number}.
+        {sizeText(line)} × {line.quantity} comes off order #{order.number}.
         {pastCutoff && ' It’s past the cutoff, so this shows as a late removal on the production list.'}
       </ConfirmDialog>
     </li>
@@ -284,7 +284,7 @@ function QuantityForm({ line, url, pastCutoff, onClose, onSaved }) {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <p className="text-[15px] text-body">
-        {line.variant_name} · {line.sku}. The price is worked out again for the new quantity (quantity breaks).
+        {sizeText(line)} · {line.sku}. The price is worked out again for the new quantity (quantity breaks).
       </p>
       {pastCutoff && <Alert tone="warning">This product is past its cutoff. The change is flagged on the production list.</Alert>}
       <Field label="Quantity" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.trim())} error={qty && !valid ? 'A whole number from 1 to 9,999.' : undefined} autoFocus />
@@ -313,14 +313,16 @@ function AddProductForm({ order, onClose, onAdded }) {
   const catalog = useVariants()
   const [variant, setVariant] = useState(null)
   const [qty, setQty] = useState('1')
+  const [chosen, setChosen] = useState({})
   const [state, setState] = useState({ busy: false, error: null })
-  const valid = /^\d{1,4}$/.test(qty) && Number(qty) >= 1
+  const options = variant?.product_options || []
+  const valid = /^\d{1,4}$/.test(qty) && Number(qty) >= 1 && options.every((o) => chosen[o.name])
 
   async function submit(event) {
     event.preventDefault()
     setState({ busy: true, error: null })
     try {
-      onAdded(await apiPost(`orders/admin/${order.number}/lines`, { variant: variant.id, quantity: Number(qty) }))
+      onAdded(await apiPost(`orders/admin/${order.number}/lines`, { variant: variant.id, quantity: Number(qty), options: chosen }))
       onClose()
     } catch (error) {
       setState({ busy: false, error })
@@ -333,7 +335,13 @@ function AddProductForm({ order, onClose, onAdded }) {
     return (
       <>
         <p className="mb-3 text-[15px] text-muted">At {order.customer_name}’s own price. If it’s already on the order, the quantities are added together.</p>
-        <VariantPicker variants={catalog.variants} onPick={setVariant} />
+        <VariantPicker
+          variants={catalog.variants}
+          onPick={(v) => {
+            setChosen({})
+            setVariant(v)
+          }}
+        />
       </>
     )
   }
@@ -348,14 +356,30 @@ function AddProductForm({ order, onClose, onAdded }) {
           Pick another
         </button>
       </p>
-      <Field label="Quantity" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.trim())} error={qty && !valid ? 'A whole number from 1 to 9,999.' : undefined} autoFocus />
+      {options.map((o) => (
+        <SelectField
+          key={o.name}
+          label={o.name}
+          value={chosen[o.name] || ''}
+          onChange={(e) => setChosen((c) => ({ ...c, [o.name]: e.target.value || undefined }))}
+          options={[{ value: '', label: 'Choose…' }, ...o.choices.map((c) => ({ value: c, label: c }))]}
+        />
+      ))}
+      <Field
+        label="Quantity"
+        inputMode="numeric"
+        value={qty}
+        onChange={(e) => setQty(e.target.value.trim())}
+        error={qty && !/^\d{1,4}$/.test(qty) ? 'A whole number from 1 to 9,999.' : undefined}
+        autoFocus
+      />
       {state.error && <ErrorAlert error={state.error} />}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           Cancel
         </Button>
         <Button type="submit" busy={state.busy} disabled={!valid}>
-          Add to order
+          {options.some((o) => !chosen[o.name]) ? 'Choose the options' : 'Add to order'}
         </Button>
       </div>
     </form>

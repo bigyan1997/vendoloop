@@ -58,7 +58,7 @@ def products_for_admin(
     products = (
         Product.objects.for_tenant(tenant)
         .filter(archived_at__isnull=not archived)
-        .select_related("category", "supplier")
+        .select_related("category__tenant", "supplier")  # cutoffs fall back to the tenant
         .prefetch_related("variants", "privacy_groups")
     )
     if category_id:

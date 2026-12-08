@@ -64,6 +64,7 @@ class StandingOrderLine(TenantModel):
         StandingOrder, on_delete=models.CASCADE, related_name="lines"
     )
     variant = models.ForeignKey(Variant, on_delete=models.PROTECT, related_name="+")
+    options = models.JSONField(default=dict, blank=True, help_text='e.g. {"Cut": "Thin"}.')
     quantity = models.PositiveIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(MAX_QUANTITY)]
     )
@@ -72,7 +73,8 @@ class StandingOrderLine(TenantModel):
         ordering = ["id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["standing_order", "variant"], name="standing_line_one_per_variant"
+                fields=["standing_order", "variant", "options"],
+                name="standing_line_one_per_variant_options",
             ),
         ]
 

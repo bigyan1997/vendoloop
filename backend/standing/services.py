@@ -26,11 +26,13 @@ from django.utils import timezone
 from accounts import audit
 from accounts.selectors import person_name
 from accounts.services import ensure_can_place_orders
+from catalog import options
 from catalog.selectors import orderable_variants
 from common.errors import DomainError
 from common.time import sydney_now, sydney_today
 from orders import services as order_services
 from orders.selectors import generated_orders
+from orders.services import Line
 from tenants.selectors import holiday_dates
 
 from . import emails
@@ -75,27 +77,38 @@ class TooLateToSkip(DomainError):
 # --- Setting up and changing the template -----------------------------------------------------
 
 
-def _clean_lines(customer, lines: list[dict]) -> list[tuple[int, int]]:
-    merged: dict[int, int] = {}
+def _clean_lines(customer, lines: list[dict]) -> list[Line]:
+    """[(variant id, quantity, options)]: repeats merged, options checked against the product
+    (in its order and spelling)."""
+    raw: dict[tuple[int, options.Chosen], int] = {}
     for line in lines:
-        merged[line["variant"]] = merged.get(line["variant"], 0) + line["quantity"]
-    if not merged:
+        k = (line["variant"], options.key(line.get("options")))
+        raw[k] = raw.get(k, 0) + line["quantity"]
+    if not raw:
         raise BadStandingLines()
-    if len(merged) > MAX_LINES:
+    if len(raw) > MAX_LINES:
         raise BadStandingLines(f"Up to {MAX_LINES} products in a regular order.")
+    products = {
+        v.pk: v.product
+        for v in orderable_variants(customer.tenant, customer)
+        .filter(pk__in={vid for vid, _ in raw})
+        .select_related("product")
+    }
+    if {vid for vid, _ in raw} - set(products):
+        raise ProductUnavailable()
+    merged: dict[tuple[int, options.Chosen], int] = {}
+    for (vid, chosen), qty in raw.items():
+        checked = options.check(products[vid].options, chosen)
+        if checked is None:
+            raise options.BadOptions(f"Choose the options for {products[vid].name}.")
+        k = (vid, checked)
+        merged[k] = merged.get(k, 0) + qty
     if any(not 1 <= qty <= MAX_QUANTITY for qty in merged.values()):
         raise BadStandingLines(f"Quantities go from 1 to {MAX_QUANTITY:,}.")
-    allowed = set(
-        orderable_variants(customer.tenant, customer)
-        .filter(pk__in=merged)
-        .values_list("pk", flat=True)
-    )
-    if set(merged) - allowed:
-        raise ProductUnavailable()
-    return list(merged.items())
+    return [(vid, qty, checked) for (vid, checked), qty in merged.items()]
 
 
-def _save_lines(standing_order: StandingOrder, lines: list[tuple[int, int]]) -> None:
+def _save_lines(standing_order: StandingOrder, lines: list[Line]) -> None:
     # The template's lines are simply replaced: past orders keep their own copies.
     standing_order.lines.all().delete()
     StandingOrderLine.objects.bulk_create(
@@ -104,9 +117,10 @@ def _save_lines(standing_order: StandingOrder, lines: list[tuple[int, int]]) -> 
                 tenant=standing_order.tenant,
                 standing_order=standing_order,
                 variant_id=variant_id,
+                options=options.as_dict(chosen),
                 quantity=qty,
             )
-            for variant_id, qty in lines
+            for variant_id, qty, chosen in lines
         ]
     )
 
@@ -284,7 +298,7 @@ def generate_for(standing_order: StandingOrder, *, today: date | None = None) ->
     template = list(standing_order.lines.select_related("variant__product"))
     if not template:
         return 0
-    lines = [(line.variant_id, line.quantity) for line in template]
+    lines = [(line.variant_id, line.quantity, options.from_dict(line.options)) for line in template]
     names_by_id = {
         line.variant_id: f"{line.variant.product.name} ({line.variant.name})" for line in template
     }

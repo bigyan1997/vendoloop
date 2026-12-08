@@ -8,10 +8,11 @@ import QtyStepper from '../shared/components/QtyStepper'
 import { Badge, Card, ConfirmDialog, EmptyState, Loading } from '../shared/components/ui'
 import { money, packText, shortDay } from '../shared/format'
 import useApi from '../shared/useApi'
+import { sizeText } from '../shared/orders'
 import { useCart } from './cart'
 import CustomerLayout from './CustomerLayout'
-import { estimateCart, variantIndex, WEEKDAYS } from './ordering'
-import { Thumb } from './ProductViews'
+import { choicesValid, estimateCart, lineKey, missingOption, optionsText, parseKey, variantIndex, WEEKDAYS } from './ordering'
+import { OptionPicker, Thumb } from './ProductViews'
 
 // "Regular orders" (standing orders): a weekly order set up once. Each night the next two
 // weeks of orders are made from it; they show in My orders and can be changed for one week
@@ -80,7 +81,7 @@ export default function RegularOrdersPage() {
 
 function RegularCard({ standing, index, onEdit, onChanged }) {
   const [confirm, setConfirm] = useState(false)
-  const estimate = estimateCart(Object.fromEntries(standing.lines.map((l) => [l.variant, l.quantity])), index)
+  const estimate = estimateCart(Object.fromEntries(standing.lines.map((l) => [lineKey(l.variant, l.options), l.quantity])), index)
   const unavailable = standing.lines.filter((l) => !l.available)
 
   async function resume() {
@@ -104,16 +105,16 @@ function RegularCard({ standing, index, onEdit, onChanged }) {
       {unavailable.length > 0 && (
         <div className="mt-4">
           <Alert tone="warning">
-            {unavailable.map((l) => `${l.product_name} (${l.variant_name})`).join(', ')} can’t be ordered at the moment, so {unavailable.length === 1 ? 'it’s' : 'they’re'} left out.
+            {unavailable.map((l) => `${l.product_name} (${sizeText(l)})`).join(', ')} can’t be ordered at the moment, so {unavailable.length === 1 ? 'it’s' : 'they’re'} left out.
           </Alert>
         </div>
       )}
 
       <ul className="mt-4 divide-y divide-line border-y border-line">
         {standing.lines.map((l) => (
-          <li key={l.variant} className={`flex justify-between gap-3 py-2 text-sm ${l.available ? '' : 'text-muted line-through'}`}>
+          <li key={lineKey(l.variant, l.options)} className={`flex justify-between gap-3 py-2 text-sm ${l.available ? '' : 'text-muted line-through'}`}>
             <span className="min-w-0 truncate">
-              <span className="font-bold text-ink">{l.product_name}</span> · {l.variant_name}
+              <span className="font-bold text-ink">{l.product_name}</span> · {sizeText(l)}
             </span>
             <span className="shrink-0 font-bold tabular-nums">× {l.quantity}</span>
           </li>
@@ -174,12 +175,47 @@ function RegularCard({ standing, index, onEdit, onChanged }) {
   )
 }
 
+// One search result: the size, a choice picker when the product has options, then Add.
+function ResultRow({ product, variant, lines, setQty }) {
+  const [chosen, setChosen] = useState({})
+  const missing = missingOption(product, chosen)
+  const key = missing ? null : lineKey(variant.id, chosen)
+  const name = [product.name, variant.name, missing ? '' : optionsText(chosen)].filter(Boolean).join(' ')
+  return (
+    <li className="px-4 py-2.5">
+      <div className="flex items-center gap-3">
+        <Thumb product={product} className="size-10 rounded-lg text-xs" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-ink">{product.name}</p>
+          <p className="truncate text-xs text-muted">
+            {variant.name} · {packText(variant)} · {money(variant.price)}
+          </p>
+        </div>
+        {key && lines[key] ? (
+          <QtyStepper value={lines[key]} onChange={(n) => setQty(key, n)} label={name} />
+        ) : (
+          <button
+            type="button"
+            disabled={!key}
+            onClick={() => setQty(key, 1)}
+            aria-label={missing ? `Choose ${missing.name.toLowerCase()} for ${product.name} first` : `Add ${name}`}
+            className="inline-flex min-h-11 min-w-[138px] items-center justify-center rounded-[10px] border border-primary/30 bg-primary/10 px-4 text-sm font-bold text-primary hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:border-line disabled:bg-canvas disabled:text-muted"
+          >
+            {missing ? `Choose ${missing.name.toLowerCase()}` : 'Add'}
+          </button>
+        )}
+      </div>
+      <OptionPicker product={product} chosen={chosen} onChange={setChosen} className="mt-2 pl-[52px]" />
+    </li>
+  )
+}
+
 // Choosing the products and amounts. `standing` is null for a new one.
 function Editor({ standing, freeDays, index, categories, onCancel, onSaved }) {
   const cart = useCart()
   const [weekday, setWeekday] = useState(standing ? standing.weekday : freeDays[0])
   const [lines, setLines] = useState(() =>
-    standing ? Object.fromEntries(standing.lines.filter((l) => l.available).map((l) => [l.variant, l.quantity])) : {},
+    standing ? Object.fromEntries(standing.lines.filter((l) => l.available).map((l) => [lineKey(l.variant, l.options), l.quantity])) : {},
   )
   const [reference, setReference] = useState(standing?.reference || '')
   const [note, setNote] = useState(standing?.note || '')
@@ -187,7 +223,10 @@ function Editor({ standing, freeDays, index, categories, onCancel, onSaved }) {
   const [state, setState] = useState({ busy: false, error: null })
 
   const estimate = estimateCart(lines, index)
-  const cartItems = Object.entries(cart?.items || {}).filter(([id]) => index[id])
+  const cartItems = Object.entries(cart?.items || {}).filter(([key]) => {
+    const parsed = parseKey(key)
+    return parsed && index[parsed.variant] && choicesValid(index[parsed.variant].product, parsed.options)
+  })
   const results = useMemo(() => searchVariants(categories, search), [categories, search])
 
   function setQty(id, qty) {
@@ -202,7 +241,10 @@ function Editor({ standing, freeDays, index, categories, onCancel, onSaved }) {
   async function save() {
     setState({ busy: true, error: null })
     const body = {
-      lines: Object.entries(lines).map(([variant, quantity]) => ({ variant: Number(variant), quantity })),
+      lines: Object.entries(lines).map(([key, quantity]) => {
+        const { variant, options } = parseKey(key)
+        return { variant, quantity, options }
+      }),
       reference,
       note,
     }
@@ -257,27 +299,7 @@ function Editor({ standing, freeDays, index, categories, onCancel, onSaved }) {
           />
           <ul className="mt-3 max-h-[420px] divide-y divide-line overflow-y-auto rounded-xl border border-line">
             {results.map(({ product, variant }) => (
-              <li key={variant.id} className="flex items-center gap-3 px-4 py-2.5">
-                <Thumb product={product} className="size-10 rounded-lg text-xs" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-ink">{product.name}</p>
-                  <p className="truncate text-xs text-muted">
-                    {variant.name} · {packText(variant)} · {money(variant.price)}
-                  </p>
-                </div>
-                {lines[variant.id] ? (
-                  <QtyStepper value={lines[variant.id]} onChange={(n) => setQty(variant.id, n)} label={`${product.name} ${variant.name}`} />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setQty(variant.id, 1)}
-                    aria-label={`Add ${product.name} ${variant.name}`}
-                    className="inline-flex min-h-11 min-w-[138px] items-center justify-center rounded-[10px] border border-primary/30 bg-primary/10 px-4 text-sm font-bold text-primary hover:bg-primary hover:text-white"
-                  >
-                    Add
-                  </button>
-                )}
-              </li>
+              <ResultRow key={variant.id} product={product} variant={variant} lines={lines} setQty={setQty} />
             ))}
             {results.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">No products match “{search}”.</li>}
           </ul>
@@ -294,9 +316,9 @@ function Editor({ standing, freeDays, index, categories, onCancel, onSaved }) {
               <li key={line.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                 <span className="min-w-0">
                   <span className="block truncate font-bold text-ink">{line.product.name}</span>
-                  <span className="block truncate text-xs text-muted">{line.variant.name}</span>
+                  <span className="block truncate text-xs text-muted">{[line.variant.name, optionsText(line.options)].filter(Boolean).join(', ')}</span>
                 </span>
-                <QtyStepper value={line.qty} onChange={(n) => setQty(line.id, n)} label={`${line.product.name} ${line.variant.name}`} />
+                <QtyStepper value={line.qty} onChange={(n) => setQty(line.id, n)} label={`${line.product.name} ${line.variant.name} ${optionsText(line.options)}`.trim()} />
               </li>
             ))}
           </ul>

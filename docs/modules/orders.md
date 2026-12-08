@@ -33,6 +33,7 @@ The cart itself lives in the browser until the order is placed (see "The cart" b
 | Field | Meaning |
 |---|---|
 | `variant` | The product size. `PROTECT` |
+| `options` | The customer's choices for a product with options, e.g. `{"Cut": "Thin 14mm"}`: checked against the product and copied in its spelling. `{}` for products without options |
 | `sku`, `product_name`, `variant_name`, `unit`, `pack_size` | **Copies**, so the order reads the same even if the product is renamed or archived later |
 | `quantity` | 1 to 9,999 |
 | `unit_price`, `gst_applicable`, `line_total`, `line_gst` | **Copied when placed**: later price changes don't touch existing orders. GST is rounded per line (`common.money`) |
@@ -40,8 +41,9 @@ The cart itself lives in the browser until the order is placed (see "The cart" b
 | `changed_after_cutoff` | The office changed the quantity, or added it, after the cutoff (for the production list) |
 | `removed_at`, `removed_by`, `late_removal` | Lines are never deleted: removing sets `removed_at`. `late_removal` = removed by the office after the cutoff |
 
-One live line per product size per order (constraint `order_line_one_per_variant`, ignoring
-removed lines). Adding the same product again adds to the quantity.
+One live line per product size **and choice** per order (constraint
+`order_line_one_per_variant_options`, ignoring removed lines). Adding the same product with the
+same choice adds to the quantity; a different choice is another line, priced at its own quantity.
 
 ## Statuses
 
@@ -93,7 +95,7 @@ the request body):
 |---|---|---|
 | GET | `checkout` | `delivery_dates` (next 12, each with `ordered_total` already ordered that day and `order_by`: when most products close for it, from the wholesaler's default cutoff), `minimum_order`, `payment_terms_days`, `ordering_paused`, `contact {name, phone, email}` (who to call to cancel) |
 | GET | `usuals` | "Order again": up to 12 products this customer ordered most in the last 12 weeks, most often first, with the quantity they ordered last time: `[{variant, quantity, times}]`. Only their own orders; cancelled orders and removed lines don't count. The page shows only the ones they can still order |
-| POST | `quote` | `{delivery_date, lines: [{variant, quantity}]}` → prices, problems, totals, `minimum`, `other_orders_total`, `shortfall`, `ok`. Nothing is saved. 600 an hour |
+| POST | `quote` | `{delivery_date, lines: [{variant, quantity, options}]}` (`options` only for products that have them, e.g. `{"Cut": "Thin 14mm"}`); a line's `problem` can be `options` (missing or unknown choice) → prices, problems, totals, `minimum`, `other_orders_total`, `shortfall`, `ok`. Nothing is saved. 600 an hour |
 | GET | `?show=upcoming` (default) or `?show=past` | Their orders (upcoming = from today, not delivered) |
 | POST | (the list) | Place an order: `{delivery_date, lines, reference, note}` → 201 with the order. 60 an hour per person |
 | GET | `{number}` | One order with `lines` (each with `can_change`), `removed_lines`, `same_delivery` |
@@ -113,7 +115,8 @@ the request body):
 
 Errors come back as `{detail, code}`: `not_a_delivery_day`, `cutoff_passed`,
 `product_unavailable`, `below_minimum`, `bad_lines`, `ordering_paused` / `not_approved` (403),
-`cannot_cancel` (403), `order_closed`, `not_delivery_day_yet`.
+`cannot_cancel` (403), `order_closed`, `not_delivery_day_yet`, `bad_options` (a product's
+options not chosen, or a choice it doesn't offer).
 
 ## Business rules (all in `services.py`, never only in the screens)
 
@@ -136,7 +139,9 @@ Errors come back as `{detail, code}`: `not_a_delivery_day`, `cutoff_passed`,
    is flagged (`changed_after_cutoff`, `late_removal`) for the production list.
 8. **Paused or unapproved customers** can't place or change orders
    (`accounts.services.ensure_can_place_orders`).
-9. **Payment is on account**: the terms in days (wholesaler default 14, or the customer's own)
+9. **Options:** every option of the product must be chosen, from its own choices (case doesn't
+   matter); nothing else is accepted. Lines with different choices stay apart.
+10. **Payment is on account**: the terms in days (wholesaler default 14, or the customer's own)
    are copied onto the order. Card payments come later.
 
 ## Emails
@@ -150,8 +155,9 @@ Plain text, sent after the transaction commits (`orders/emails.py`, templates in
 
 ## The cart (frontend)
 
-The cart is kept in the browser (`portal/cart.jsx`) until the order is placed: only product IDs,
-quantities and the chosen day, never prices. Prices, cutoffs and the minimum always come from
+The cart is kept in the browser (`portal/cart.jsx`) until the order is placed: only product IDs
+(with the choices, for products with options: `portal/ordering.js` `lineKey`), quantities and
+the chosen day, never prices. Prices, cutoffs and the minimum always come from
 `quote`, and everything is checked again when the order is placed. One cart per person and
 customer; staff viewing as a customer get a separate cart in that browser tab only.
 

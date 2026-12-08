@@ -70,12 +70,19 @@ they're printed in Terminal 1. Copy the link from there.
   the category's, or your default).
 - **Show to customers** off = hidden for now. **Archive** = removed (doesn't count toward
   your plan); **Restore** brings it back.
+- **Each row** has **View** (the product as customers see its card, at base prices), **Edit**
+  and **Archive** (Restore in the Archived tab). Products are archived, never deleted, so
+  past orders and invoices keep them.
 - **Who can see it**: tick privacy groups to show a product only to customers in them
   (e.g. "Hotels only"). No groups = everyone.
 - **Import / export**: import from an **Excel (.xlsx) or CSV** file (templates for both);
   export in the import format, edit in Excel, import back. Preview
   first, then commit; one bad row and nothing is saved, with the row and column named.
   Importing an unchanged description keeps its formatting.
+- **Moving from B2B Wave**: in B2B Wave, Products → Export. Here, Products → Import, choose
+  **"B2B Wave export"**, pick the file, **Check file**, then **Import**. The preview lists
+  anything left out or changed (switched-off products, private ones brought in hidden,
+  repeated SKUs, options to add by hand).
 
 ## 4. Prices (Admin → Price lists, Customer groups, Customer prices)
 
@@ -133,6 +140,9 @@ Your site is `http://<slug>.localhost:5174`. Signed-out visitors land on your la
 
 1. In the catalogue, press **Add** on a size; it becomes − / + (or type a number).
    The bar at the bottom and **Cart** in the menu show how many products are in the cart.
+   A product with **options** (e.g. Cut: Uncut / Thin 14mm) shows a drop-down first: Add stays
+   greyed out ("Choose cut") until they pick. Each choice is its own line in the cart and on
+   the order. You set options on the product's page in the admin (**Options** section).
 2. **Cart**: pick a **delivery day** (your delivery days, next 12). Each product shows its price
    for that quantity (10+ deals kick in by themselves) and when it must be ordered by. Products
    past their cutoff for that day say **"Too late for Tue 08/12"** and don't count: choose a

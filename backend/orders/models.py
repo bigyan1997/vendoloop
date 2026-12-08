@@ -130,6 +130,8 @@ class OrderLine(TenantModel):
     variant_name = models.CharField(max_length=100)
     unit = models.CharField(max_length=20)
     pack_size = models.DecimalField(max_digits=10, decimal_places=3)
+    # The customer's choices, e.g. {"Cut": "Thin 14mm"} (catalog/options.py). A copy.
+    options = models.JSONField(default=dict, blank=True)
     quantity = models.PositiveIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(MAX_QUANTITY)]
     )
@@ -150,9 +152,9 @@ class OrderLine(TenantModel):
         ordering = ["product_name", "variant_name", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["order", "variant"],
+                fields=["order", "variant", "options"],
                 condition=Q(removed_at__isnull=True),
-                name="order_line_one_per_variant",
+                name="order_line_one_per_variant_options",
             ),
         ]
 

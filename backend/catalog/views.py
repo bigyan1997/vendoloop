@@ -283,9 +283,18 @@ def _upload(request):
     return upload
 
 
+def _import_options(request) -> dict:
+    """Where the file comes from (our template or a B2B Wave export) and, for B2B Wave,
+    whether products switched off there come in too (hidden)."""
+    source = request.data.get("source") or "vendoloop"
+    if source not in importer.SOURCES:
+        raise ValidationError({"source": "Unknown file type."})
+    return {"source": source, "include_inactive": request.data.get("include_inactive") == "yes"}
+
+
 def _import(request, run, *, errors_status):
     try:
-        result = run(_upload(request))
+        result = run(_upload(request), **_import_options(request))
     except importer.ImportFileError as error:
         return Response({"detail": str(error), "code": "import_file_error"}, status=400)
     if not result["can_import"]:
@@ -299,7 +308,9 @@ def _import(request, run, *, errors_status):
 def import_preview_view(request):
     """Step 1: upload the file, get back what would change and any errors. Nothing is saved."""
     return _import(
-        request, lambda upload: importer.preview(request.tenant, upload), errors_status=200
+        request,
+        lambda upload, **opts: importer.preview(request.tenant, upload, **opts),
+        errors_status=200,
     )
 
 
@@ -309,7 +320,9 @@ def import_preview_view(request):
 def import_commit_view(request):
     """Step 2: upload the same file again to save it. All rows or nothing."""
     return _import(
-        request, lambda upload: importer.commit(request, request.tenant, upload), errors_status=400
+        request,
+        lambda upload, **opts: importer.commit(request, request.tenant, upload, **opts),
+        errors_status=400,
     )
 
 

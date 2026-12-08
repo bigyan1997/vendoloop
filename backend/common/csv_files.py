@@ -41,6 +41,21 @@ def read_rows(upload, *, required: list[str], columns: list[str], noun: str) -> 
     Each row also gets "_row": its spreadsheet row number (the header is row 1).
     `noun` names what the rows are, for the "no rows" message ("products", "prices").
     """
+    header, records = read_table(upload)
+    return _check(header, records, required=required, columns=columns, noun=noun)
+
+
+def read_table(
+    upload,
+    *,
+    max_bytes: int | None = None,
+    max_columns: int | None = None,
+    max_unzipped: int | None = None,
+):
+    """The header and an iterator of (row number, cells), with the file checks above but no
+    column rules: for formats we don't control (e.g. another system's export). Limits left
+    out are the module's (looked up now, so tests can lower them)."""
+    max_bytes = max_bytes or MAX_FILE_BYTES
     name = upload.name.lower()
     if name.endswith(".xls"):
         raise ImportFileError(
@@ -48,11 +63,14 @@ def read_rows(upload, *, required: list[str], columns: list[str], noun: str) -> 
         )
     if not name.endswith((".csv", ".xlsx")):
         raise ImportFileError("Upload an Excel (.xlsx) or CSV file.")
-    if upload.size > MAX_FILE_BYTES:
-        raise ImportFileError("The file is over 2 MB. Split it into smaller files.")
-    raw = upload.read(MAX_FILE_BYTES + 1)
-    header, records = _xlsx_records(raw) if name.endswith(".xlsx") else _csv_records(raw)
-    return _check(header, records, required=required, columns=columns, noun=noun)
+    if upload.size > max_bytes:
+        raise ImportFileError(
+            f"The file is over {max_bytes // (1024 * 1024)} MB. Split it into smaller files."
+        )
+    raw = upload.read(max_bytes + 1)
+    if name.endswith(".xlsx"):
+        return _xlsx_records(raw, max_columns=max_columns, max_unzipped=max_unzipped)
+    return _csv_records(raw)
 
 
 def _csv_records(raw: bytes):
@@ -79,10 +97,12 @@ def _csv_records(raw: bytes):
     return header, records()
 
 
-def _xlsx_records(raw: bytes):
+def _xlsx_records(raw: bytes, *, max_columns: int | None = None, max_unzipped: int | None = None):
+    max_columns = max_columns or MAX_COLUMNS
+    max_unzipped = max_unzipped or MAX_UNZIPPED_BYTES
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-            if sum(item.file_size for item in archive.infolist()) > MAX_UNZIPPED_BYTES:
+            if sum(item.file_size for item in archive.infolist()) > max_unzipped:
                 raise ImportFileError(
                     "The file is too big once opened. Split it into smaller files."
                 )
@@ -92,7 +112,7 @@ def _xlsx_records(raw: bytes):
     except (zipfile.BadZipFile, InvalidFileException, KeyError, OSError, ValueError) as error:
         raise ImportFileError("That doesn't look like an Excel (.xlsx) file.") from error
     sheet = book.worksheets[0]
-    rows = sheet.iter_rows(values_only=True, max_col=MAX_COLUMNS)
+    rows = sheet.iter_rows(values_only=True, max_col=max_columns)
     first = next(rows, None)
     header = [_cell(v) for v in first] if first else None
     # Excel often keeps formatting in empty columns after the table: ignore those.

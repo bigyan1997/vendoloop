@@ -52,7 +52,7 @@ def test_customer_sets_up_changes_pauses_and_resumes(buyer, bread):
     assert data["weekday_name"] and data["active"] is True
     assert data["lines"][0] == {
         "variant": bread.pk, "quantity": 12, "product_name": "Sourdough",
-        "variant_name": bread.name, "sku": bread.sku, "available": True,
+        "variant_name": bread.name, "sku": bread.sku, "available": True, "options": {},
     }  # fmt: skip
     assert len(data["upcoming"]) == 2
 

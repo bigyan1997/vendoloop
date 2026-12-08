@@ -36,6 +36,7 @@ def test_approved_cafe_sees_orderable_products_by_category(client, tenant):
                     "description": "",
                     "description_rich": {"type": "doc", "content": []},
                     "image_url": None,
+                    "options": [],
                     "variants": [
                         {
                             "id": variant.id,

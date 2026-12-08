@@ -71,6 +71,9 @@ off while `DEBUG` is off, so a settings mistake can't ship a live site without t
 - **Imports (Excel or CSV)** refuse cells starting with `= + - @` (spreadsheet formula
   injection). Excel files are read as saved values only (formulas never run), with
   `defusedxml` blocking XML attacks and the unzipped size capped against zip bombs.
+  B2B Wave exports get bigger limits (10 MB file, 200 columns, 120 MB unzipped) because of
+  their HTML descriptions; the sheet is still streamed row by row, never loaded whole. Their
+  HTML is stripped to plain text, never stored or shown as HTML.
 
 ## Orders
 

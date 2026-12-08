@@ -14,6 +14,9 @@ Agreed rules (08/12/2026):
 - Prices come from pricing.get_price at the line's quantity and are copied onto the line.
 - Order numbers count up from 1001 for each wholesaler (tenants.services.take_order_number).
 - Staff using "view as customer" follow the customer's rules and are recorded by name.
+- Product options (catalog/options.py): every option must be chosen; the choice is copied
+  onto the line. The same product with different choices makes separate lines, each priced
+  at its own quantity.
 """
 
 from collections import defaultdict
@@ -27,6 +30,8 @@ from django.utils import timezone
 from accounts import audit
 from accounts.selectors import person_name
 from accounts.services import ensure_can_place_orders
+from catalog import options
+from catalog.options import BadOptions, Chosen
 from catalog.selectors import lock_at, orderable_variants
 from common.errors import DomainError
 from common.money import gst_amount, to_money
@@ -100,7 +105,8 @@ class QuoteLine:
     line_total: Decimal = Decimal("0.00")
     line_gst: Decimal = Decimal("0.00")
     lock_at: datetime | None = None
-    problem: str = ""  # "", "unavailable" or "cutoff"
+    problem: str = ""  # "", "unavailable", "options" or "cutoff"
+    options: Chosen = ()  # as sent; once checked, in the product's order and spelling
 
 
 @dataclass
@@ -120,58 +126,87 @@ class Quote:
         return not self.problems and self.shortfall == 0
 
 
-def clean_lines(lines: list[dict]) -> list[tuple[int, int]]:
-    """[(variant id, quantity)] with repeats merged. Raises BadLines."""
-    merged: dict[int, int] = defaultdict(int)
+Line = tuple[int, int, Chosen]  # (variant id, quantity, options chosen)
+
+
+def _check_quantity(qty: int) -> None:
+    if not 1 <= qty <= MAX_QUANTITY:
+        raise BadLines(f"Quantities go from 1 to {MAX_QUANTITY:,}.")
+
+
+def clean_lines(lines: list[dict]) -> list[Line]:
+    """[(variant id, quantity, options)] with repeats merged. Raises BadLines/BadOptions."""
+    merged: dict[tuple[int, Chosen], int] = defaultdict(int)
     for line in lines:
-        merged[line["variant"]] += line["quantity"]
+        merged[(line["variant"], options.key(line.get("options")))] += line["quantity"]
     if not merged:
         raise BadLines()
     if len(merged) > MAX_LINES:
         raise BadLines(f"Up to {MAX_LINES} products in one order.")
     for qty in merged.values():
-        if not 1 <= qty <= MAX_QUANTITY:
-            raise BadLines(f"Quantities go from 1 to {MAX_QUANTITY:,}.")
-    return list(merged.items())
+        _check_quantity(qty)
+    return [(variant_id, qty, chosen) for (variant_id, chosen), qty in merged.items()]
 
 
-def _price(customer, items: list[tuple[object, int]]) -> dict[int, Decimal]:
-    """{variant id: unit price} at each line's own quantity (quantity breaks)."""
+def _price(customer, items: list[tuple[object, int]]) -> dict[tuple[int, int], Decimal]:
+    """{(variant id, quantity): unit price} at each line's own quantity (quantity breaks)."""
     by_qty: dict[int, list] = defaultdict(list)
     for variant, qty in items:
         by_qty[qty].append(variant)
     prices = {}
     for qty, variants in by_qty.items():
         for variant_id, price in prices_for(customer, variants, qty).items():
-            prices[variant_id] = price.unit_price
+            prices[(variant_id, qty)] = price.unit_price
     return prices
 
 
-def quote(customer, delivery_date: date, lines: list[tuple[int, int]], *, exclude=None) -> Quote:
+def _merge_same(quoted: list[QuoteLine]) -> list[QuoteLine]:
+    """Choices typed differently ("thin" / "Thin") can turn out the same once checked."""
+    seen: dict[tuple[int, Chosen], QuoteLine] = {}
+    out = []
+    for q in quoted:
+        if q.variant is not None and q.problem != "options":
+            k = (q.variant_id, options.from_dict(options.as_dict(q.options)))
+            if k in seen:
+                seen[k].quantity += q.quantity
+                _check_quantity(seen[k].quantity)
+                continue
+            seen[k] = q
+        out.append(q)
+    return out
+
+
+def quote(customer, delivery_date: date, lines: list[Line], *, exclude=None) -> Quote:
     tenant = customer.tenant
     now = sydney_now()
     variants = {
         v.pk: v
         for v in orderable_variants(tenant, customer)
-        .filter(pk__in=[vid for vid, _ in lines])
+        .filter(pk__in=[line[0] for line in lines])
         .select_related("product__category__tenant")
     }
     quoted = []
-    for variant_id, qty in lines:
-        q = QuoteLine(variant_id, qty, variants.get(variant_id))
+    for variant_id, qty, chosen in lines:
+        q = QuoteLine(variant_id, qty, variants.get(variant_id), options=chosen)
         if q.variant is None:
             q.problem = "unavailable"
         else:
             q.lock_at = lock_at(q.variant, delivery_date)
-            if q.lock_at <= now:
-                q.problem = "cutoff"
+            checked = options.check(q.variant.product.options, chosen)
+            if checked is None:
+                q.problem = "options"
+            else:
+                q.options = checked
+                if q.lock_at <= now:
+                    q.problem = "cutoff"
         quoted.append(q)
+    quoted = _merge_same(quoted)
 
     priced = [(q.variant, q.quantity) for q in quoted if q.variant is not None]
     prices = _price(customer, priced) if priced else {}
     for q in quoted:
         if q.variant is not None:
-            q.unit_price = prices[q.variant_id]
+            q.unit_price = prices[(q.variant_id, q.quantity)]
             q.line_total = to_money(q.unit_price * q.quantity)
             q.line_gst = gst_amount(q.line_total, q.variant.gst_applicable)
 
@@ -203,12 +238,13 @@ def _check_date(customer, delivery_date: date) -> None:
 
 
 def _names(lines: list[QuoteLine], problem: str) -> str:
-    names = [
-        f"{q.variant.product.name} ({q.variant.name})"
-        for q in lines
-        if q.problem == problem and q.variant
-    ]
-    return ", ".join(names)
+    return ", ".join(line_name(q) for q in lines if q.problem == problem and q.variant)
+
+
+def line_name(q: QuoteLine) -> str:
+    """ "Sourdough (800g, Thin 14mm)": the product, its size and any choices."""
+    extra = [q.variant.name] + ([options.label(options.as_dict(q.options))] if q.options else [])
+    return f"{q.variant.product.name} ({', '.join(e for e in extra if e)})"
 
 
 def _below_minimum(q: Quote) -> BelowMinimum:
@@ -243,6 +279,8 @@ def place_order(
         raise ProductUnavailable(
             "Some products aren't available any more. Remove them from your cart and try again."
         )
+    if "options" in q.problems:
+        raise BadOptions(f"Choose the options for: {_names(q.lines, 'options')}.")
     if "cutoff" in q.problems:
         raise CutoffPassed(
             f"Too late for {delivery_date.strftime('%a %d/%m/%Y')}: {_names(q.lines, 'cutoff')}. "
@@ -294,6 +332,7 @@ def _new_line(order: Order, q: QuoteLine) -> OrderLine:
         sku=v.sku,
         product_name=v.product.name,
         variant_name=v.name,
+        options=options.as_dict(q.options),
         unit=v.unit,
         pack_size=v.pack_size,
         quantity=q.quantity,
@@ -437,25 +476,36 @@ def remove_line(request, order: Order, line: OrderLine, *, as_office: bool) -> O
 
 
 @transaction.atomic
-def add_line(request, order: Order, variant_id: int, quantity: int, *, as_office: bool) -> Order:
-    """Add a product to an existing order (or more of one already on it)."""
+def add_line(
+    request,
+    order: Order,
+    variant_id: int,
+    quantity: int,
+    *,
+    as_office: bool,
+    chosen: Chosen = (),
+) -> Order:
+    """Add a product to an existing order (or more of one already on it, same choices)."""
     order = Order.objects.select_for_update().get(pk=order.pk)
     customer = order.customer
-    q = quote(customer, order.delivery_date, [(variant_id, quantity)], exclude=order)
+    q = quote(customer, order.delivery_date, [(variant_id, quantity, chosen)], exclude=order)
     line_q = q.lines[0]
     if line_q.problem == "unavailable":
         raise ProductUnavailable("That product isn't available for this customer.")
+    if line_q.problem == "options":
+        raise BadOptions(f"Choose the options for {line_q.variant.product.name}.")
     if as_office:
         _check_open(order)
     else:
         _check_customer_change(order, line_q.lock_at)
-    existing = order.lines.filter(removed_at__isnull=True, variant_id=variant_id).first()
+    existing = order.lines.filter(
+        removed_at__isnull=True, variant_id=variant_id, options=options.as_dict(line_q.options)
+    ).first()
     if existing is not None:
         return change_quantity(
             request, order, existing, existing.quantity + quantity, as_office=as_office
         )
-    if not 1 <= quantity <= MAX_QUANTITY:
-        raise BadLines(f"Quantities go from 1 to {MAX_QUANTITY:,}.")
+    _check_quantity(quantity)
     line = _new_line(order, line_q)
     line.changed_after_cutoff = as_office and line_q.problem == "cutoff"
     line.save()
@@ -530,7 +580,7 @@ def mark_delivered(request, order: Order) -> Order:
 @dataclass
 class Generated:
     order: Order | None
-    unavailable: list[QuoteLine]  # left out because they can't be ordered any more
+    unavailable: list[QuoteLine]  # left out: can't be ordered any more, or options changed
 
 
 def _flag_minimum(order: Order) -> None:
@@ -543,12 +593,12 @@ def _flag_minimum(order: Order) -> None:
 
 @transaction.atomic
 def create_generated_order(
-    standing_order, *, scheduled_for: date, delivery_date: date, lines: list[tuple[int, int]]
+    standing_order, *, scheduled_for: date, delivery_date: date, lines: list[Line]
 ) -> Generated:
     customer = standing_order.customer
     q = quote(customer, delivery_date, lines)
     keep = [line for line in q.lines if not line.problem]
-    unavailable = [line for line in q.lines if line.problem == "unavailable"]
+    unavailable = [line for line in q.lines if line.problem in ("unavailable", "options")]
     if not keep:
         return Generated(None, unavailable)
     tenant = customer.tenant
@@ -585,7 +635,7 @@ def create_generated_order(
 
 
 @transaction.atomic
-def sync_generated_order(order: Order, lines: list[tuple[int, int]]) -> Order | None:
+def sync_generated_order(order: Order, lines: list[Line]) -> Order | None:
     """Bring a generated order in line with its edited template ("every week"). Lines past
     their cutoff stay exactly as they are. Returns None if the order ended up cancelled
     (nothing left on it)."""
@@ -593,21 +643,28 @@ def sync_generated_order(order: Order, lines: list[tuple[int, int]]) -> Order | 
     if not order.is_open:
         return order
     now = sydney_now()
-    wanted = dict(lines)
-    live = {line.variant_id: line for line in order.lines.filter(removed_at__isnull=True)}
+    wanted = {(vid, options.from_dict(options.as_dict(ch))): qty for vid, qty, ch in lines}
+    live = {
+        (line.variant_id, options.from_dict(line.options)): line
+        for line in order.lines.filter(removed_at__isnull=True)
+    }
     changed = False
-    for variant_id, line in live.items():
+    for k, line in live.items():
         if line.lock_at <= now:
             continue
-        if variant_id not in wanted:
+        if k not in wanted:
             line.removed_at = timezone.now()
             line.save(update_fields=["removed_at", "updated_at"])
             changed = True
-        elif wanted[variant_id] != line.quantity:
-            _reprice(order, line, wanted[variant_id])
+        elif wanted[k] != line.quantity:
+            _reprice(order, line, wanted[k])
             line.save()
             changed = True
-    new = [(vid, qty) for vid, qty in lines if vid not in live]
+    new = [
+        (vid, qty, ch)
+        for vid, qty, ch in lines
+        if (vid, options.from_dict(options.as_dict(ch))) not in live
+    ]
     if new:
         q = quote(order.customer, order.delivery_date, new, exclude=order)
         for line_q in q.lines:

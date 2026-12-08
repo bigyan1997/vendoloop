@@ -16,6 +16,7 @@ export function useVariants() {
           ...v,
           product_id: product.id,
           product_name: product.name,
+          product_options: product.options || [],
           category: product.category,
           category_name: categoryName[product.category] || '',
         })),

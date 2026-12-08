@@ -11,7 +11,7 @@ import { auDateTime, longDay, money, packText, plural, shortDay } from '../share
 import useApi from '../shared/useApi'
 import { useCart } from './cart'
 import CustomerLayout from './CustomerLayout'
-import { nextDelivery, variantIndex } from './ordering'
+import { lineKey, nextDelivery, optionsText, parseKey, variantIndex } from './ordering'
 import { Thumb } from './ProductViews'
 
 // The cart: products and quantities, a delivery day, then "Place order". Every price, total,
@@ -61,7 +61,11 @@ function Cart({ checkout, categories }) {
   const dates = checkout.delivery_dates
   // Their chosen day, else the first day most products can still make.
   const date = dates.some((d) => d.date === cart.date) ? cart.date : (nextDelivery(dates) || dates[0])?.date
-  const lines = Object.entries(cart.items).map(([id, qty]) => ({ variant: Number(id), quantity: qty }))
+  // Each cart line: its key, plus what the server needs (size, quantity, choices).
+  const cartLines = Object.entries(cart.items)
+    .map(([key, qty]) => ({ key, quantity: qty, ...parseKey(key) }))
+    .filter((l) => l.variant)
+  const lines = cartLines.map(({ variant, quantity, options }) => ({ variant, quantity, options }))
   const quote = useQuote(date, lines)
   const [reference, setReference] = useState('')
   const [note, setNote] = useState('')
@@ -82,7 +86,7 @@ function Cart({ checkout, categories }) {
   }
 
   const q = quote.data
-  const byVariant = Object.fromEntries((q?.lines || []).map((l) => [l.variant, l]))
+  const byKey = Object.fromEntries((q?.lines || []).map((l) => [lineKey(l.variant, l.options), l]))
   const canPlace = !paused && q?.ok && !quote.stale && !placing.busy
 
   return (
@@ -113,8 +117,8 @@ function Cart({ checkout, categories }) {
             </Link>
           </div>
           <ul className="divide-y divide-line">
-            {lines.map((line) => (
-              <CartLine key={line.variant} line={line} item={index[line.variant]} priced={byVariant[line.variant]} date={date} />
+            {cartLines.map((line) => (
+              <CartLine key={line.key} line={line} item={index[line.variant]} priced={byKey[line.key]} date={date} />
             ))}
           </ul>
         </Card>
@@ -228,7 +232,7 @@ function DatePicker({ dates, value, onChange }) {
 function CartLine({ line, item, priced, date }) {
   const cart = useCart()
   const remove = (
-    <button type="button" onClick={() => cart.setQty(line.variant, 0)} className="inline-flex min-h-11 items-center text-sm font-bold text-muted hover:text-danger">
+    <button type="button" onClick={() => cart.setQty(line.key, 0)} className="inline-flex min-h-11 items-center text-sm font-bold text-muted hover:text-danger">
       Remove
     </button>
   )
@@ -241,7 +245,8 @@ function CartLine({ line, item, priced, date }) {
     )
   }
   const { product, variant } = item
-  const name = `${product.name} ${variant.name}`
+  const chosen = optionsText(line.options)
+  const name = [product.name, variant.name, chosen].filter(Boolean).join(' ')
   return (
     <li className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 gap-4">
@@ -251,11 +256,12 @@ function CartLine({ line, item, priced, date }) {
           <p className="text-sm text-muted">
             {variant.name} · {packText(variant)} · {variant.sku}
           </p>
+          {chosen && <p className="text-sm font-bold text-ink">{chosen}</p>}
           <LineStatus priced={priced} variant={variant} date={date} />
         </div>
       </div>
       <div className="flex items-center justify-between gap-4 sm:justify-end">
-        <QtyStepper value={line.quantity} min={1} onChange={(n) => cart.setQty(line.variant, n)} label={name} />
+        <QtyStepper value={line.quantity} min={1} onChange={(n) => cart.setQty(line.key, n)} label={name} />
         <div className="w-24 text-right">
           {/* A line that can't be delivered on this day isn't counted in the total. */}
           <p className={`font-extrabold tabular-nums ${priced?.problem ? 'text-muted line-through' : 'text-ink'}`}>{priced ? money(priced.line_total) : '…'}</p>
@@ -270,6 +276,9 @@ function CartLine({ line, item, priced, date }) {
 function LineStatus({ priced, variant, date }) {
   if (!priced) return null
   if (priced.problem === 'unavailable') return <p className="mt-1 text-sm font-semibold text-danger">No longer available.</p>
+  if (priced.problem === 'options') {
+    return <p className="mt-1 text-sm font-semibold text-danger">The choices for this product have changed. Remove it and add it again.</p>
+  }
   if (priced.problem === 'cutoff') {
     return (
       <p className="mt-1 text-sm font-semibold text-danger">

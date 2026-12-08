@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import Button from '../shared/components/Button'
 import QtyStepper from '../shared/components/QtyStepper'
 import { Dialog } from '../shared/components/ui'
 import { cutoffText, money, packText } from '../shared/format'
 import { useCart } from './cart'
-import { initials } from './ordering'
+import { initials, lineKey, missingOption, optionsText } from './ordering'
 import RichText from './RichText'
 
 // The two ways to see products: a quick-order list (one row per size, quantity right there)
@@ -16,25 +16,7 @@ export function ListView({ categories, canOrder, notice }) {
       <CategoryHeading category={category} />
       <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
         {category.products.map((product) => (
-          <li key={product.id} className="p-4 sm:px-5">
-            <div className="flex gap-3.5">
-              <Thumb product={product} className="size-14 rounded-xl text-base" />
-              <div className="min-w-0 flex-1">
-                <ProductTitle product={product} />
-                <ul className="mt-1.5 flex flex-col">
-                  {product.variants.map((variant) => (
-                    <li key={variant.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-dashed border-line py-2.5 first:border-t-0 first:pt-1">
-                      <VariantInfo variant={variant} notice={notice} />
-                      <div className="flex items-center gap-4">
-                        <Price variant={variant} />
-                        {canOrder && <AddToCart variant={variant} name={`${product.name} ${variant.name}`} />}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </li>
+          <ListProduct key={product.id} product={product} canOrder={canOrder} notice={notice} />
         ))}
       </ul>
     </section>
@@ -47,33 +29,128 @@ export function CardsView({ categories, canOrder, notice }) {
       <CategoryHeading category={category} />
       <ul className="mt-3 grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
         {category.products.map((product) => (
-          <li key={product.id}>
-            <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white">
-              <Thumb product={product} className="aspect-[16/10] w-full text-3xl" placeholderClassName="h-24 w-full text-2xl" />
-              <div className="flex flex-1 flex-col p-5">
-                <ProductTitle product={product} />
-                <ul className="mt-3 divide-y divide-line border-t border-line">
-                  {product.variants.map((variant) => (
-                    <li key={variant.id} className="flex flex-col gap-2.5 py-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <VariantInfo variant={variant} notice={notice} />
-                        <Price variant={variant} />
-                      </div>
-                      {canOrder && (
-                        <div className="flex justify-end">
-                          <AddToCart variant={variant} name={`${product.name} ${variant.name}`} />
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </article>
-          </li>
+          <CardProduct key={product.id} product={product} canOrder={canOrder} notice={notice} />
         ))}
       </ul>
     </section>
   ))
+}
+
+function ListProduct({ product, canOrder, notice }) {
+  const [chosen, setChosen] = useState({})
+  return (
+    <li className="p-4 sm:px-5">
+      <div className="flex gap-3.5">
+        <Thumb product={product} className="size-14 rounded-xl text-base" />
+        <div className="min-w-0 flex-1">
+          <ProductTitle product={product} />
+          {canOrder && <OptionPicker product={product} chosen={chosen} onChange={setChosen} />}
+          <ul className="mt-1.5 flex flex-col">
+            {product.variants.map((variant) => (
+              <li key={variant.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-dashed border-line py-2.5 first:border-t-0 first:pt-1">
+                <VariantInfo variant={variant} notice={notice} />
+                <div className="flex items-center gap-4">
+                  <Price variant={variant} />
+                  {canOrder && <AddToCart variant={variant} product={product} chosen={chosen} />}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function CardProduct({ product, canOrder, notice }) {
+  const [chosen, setChosen] = useState({})
+  return (
+    <li>
+      <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white">
+        <Thumb product={product} className="aspect-[16/10] w-full text-3xl" placeholderClassName="h-24 w-full text-2xl" />
+        <div className="flex flex-1 flex-col p-5">
+          <ProductTitle product={product} />
+          {canOrder && <OptionPicker product={product} chosen={chosen} onChange={setChosen} />}
+          <ul className="mt-3 divide-y divide-line border-t border-line">
+            {product.variants.map((variant) => (
+              <li key={variant.id} className="flex flex-col gap-2.5 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <VariantInfo variant={variant} notice={notice} />
+                  <Price variant={variant} />
+                </div>
+                {canOrder && (
+                  <div className="flex justify-end">
+                    <AddToCart variant={variant} product={product} chosen={chosen} />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </article>
+    </li>
+  )
+}
+
+// The admin's "View": the product as a customer's card shows it, with the whole description.
+// `product` is in the browse shape (variants carry `price`, `breaks`; image in `image_url`).
+export function ProductPreview({ product }) {
+  const [chosen, setChosen] = useState({})
+  return (
+    <article className="overflow-hidden rounded-2xl border border-line bg-white">
+      <Thumb product={product} className="aspect-video w-full text-3xl" placeholderClassName="h-24 w-full text-2xl" />
+      <div className="p-5">
+        <h3 className="text-lg leading-snug tracking-[-0.01em]">{product.name}</h3>
+        {product.description_rich?.content?.length ? (
+          <div className="mt-3">
+            <RichText doc={product.description_rich} preview />
+          </div>
+        ) : (
+          product.description && <p className="mt-1 whitespace-pre-line text-sm text-muted">{product.description}</p>
+        )}
+        <OptionPicker product={product} chosen={chosen} onChange={setChosen} />
+        <ul className="mt-3 divide-y divide-line border-t border-line">
+          {product.variants.map((variant) => (
+            <li key={variant.id} className="flex items-start justify-between gap-3 py-3">
+              <VariantInfo variant={variant} notice={0} />
+              <Price variant={variant} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </article>
+  )
+}
+
+// One drop-down per option ("Cut: Uncut / Thin 14mm"). Nothing is chosen for them: the
+// customer picks, so nobody gets sliced bread they didn't ask for.
+export function OptionPicker({ product, chosen, onChange, className = 'mt-3' }) {
+  const id = useId()
+  if (!product.options?.length) return null
+  return (
+    <div className={`flex flex-wrap gap-3 ${className}`}>
+      {product.options.map((option, i) => (
+        <div key={option.name} className="min-w-[180px] flex-1 sm:max-w-[260px] sm:flex-none">
+          <label htmlFor={`${id}-${i}`} className="mb-1 block text-xs font-bold text-ink">
+            {option.name}
+          </label>
+          <select
+            id={`${id}-${i}`}
+            value={chosen[option.name] || ''}
+            onChange={(e) => onChange({ ...chosen, [option.name]: e.target.value || undefined })}
+            className={`block min-h-11 w-full rounded-[10px] border bg-white px-3 text-sm text-ink focus:border-ink focus:outline-none ${chosen[option.name] ? 'border-line' : 'border-primary/40'}`}
+          >
+            <option value="">Choose…</option>
+            {option.choices.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function CategoryHeading({ category }) {
@@ -172,20 +249,26 @@ function Price({ variant }) {
   )
 }
 
-export function AddToCart({ variant, name, qty: addQty = 1, label }) {
+// chosen: the customer's choices for a product with options ({} when it has none).
+export function AddToCart({ variant, product, chosen = {}, qty: addQty = 1, label }) {
   const cart = useCart()
-  const qty = cart.qty(variant.id)
+  const missing = missingOption(product, chosen)
+  const picked = missing ? {} : Object.fromEntries((product.options || []).map((o) => [o.name, chosen[o.name]]))
+  const key = lineKey(variant.id, picked)
+  const name = [product.name, variant.name, optionsText(picked)].filter(Boolean).join(' ')
+  const qty = missing ? 0 : cart.qty(key)
   if (qty === 0) {
     return (
       <button
         type="button"
-        onClick={() => cart.setQty(variant.id, addQty)}
-        aria-label={`Add ${addQty > 1 ? `${addQty} ` : ''}${name} to cart`}
-        className="inline-flex min-h-11 min-w-[138px] items-center justify-center rounded-[10px] border border-primary/30 bg-primary/10 px-4 text-sm font-bold text-primary transition-colors hover:bg-primary hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        disabled={Boolean(missing)}
+        onClick={() => cart.setQty(key, addQty)}
+        aria-label={missing ? `Choose ${missing.name.toLowerCase()} for ${product.name} first` : `Add ${addQty > 1 ? `${addQty} ` : ''}${name} to cart`}
+        className="inline-flex min-h-11 min-w-[138px] items-center justify-center rounded-[10px] border border-primary/30 bg-primary/10 px-4 text-sm font-bold text-primary transition-colors hover:bg-primary hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:border-line disabled:bg-canvas disabled:text-muted"
       >
-        {label || 'Add'}
+        {missing ? `Choose ${missing.name.toLowerCase()}` : label || 'Add'}
       </button>
     )
   }
-  return <QtyStepper value={qty} onChange={(n) => cart.setQty(variant.id, n)} label={name} />
+  return <QtyStepper value={qty} onChange={(n) => cart.setQty(key, n)} label={name} />
 }

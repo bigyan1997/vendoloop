@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../shared/auth'
 import { MAX_QTY } from '../shared/components/QtyStepper'
+import { parseKey } from './ordering'
 
-// The cart lives in the browser until the order is placed: { items: {variantId: qty}, date }.
+// The cart lives in the browser until the order is placed: { items: {key: qty}, date }. The
+// key is the size's id, plus the choices for products with options (ordering.js lineKey).
 //
 // - Only product IDs, quantities and the chosen date are stored: never prices or names. The
 //   cart page asks the server for today's prices (orders/quote) every time.
@@ -29,7 +31,7 @@ function read(target) {
     const saved = JSON.parse(target.store.getItem(target.key))
     const items = {}
     for (const [id, qty] of Object.entries(saved?.items || {})) {
-      if (/^\d+$/.test(id) && Number.isInteger(qty) && qty > 0 && qty <= MAX_QTY) items[id] = qty
+      if (id.length <= 400 && parseKey(id) && Number.isInteger(qty) && qty > 0 && qty <= MAX_QTY) items[id] = qty
     }
     const date = /^\d{4}-\d{2}-\d{2}$/.test(saved?.date || '') ? saved.date : null
     return { items, date }
@@ -69,6 +71,7 @@ export function CartProvider({ children }) {
   }, [target])
 
   const value = useMemo(() => {
+    // key: lineKey(variant id, options); a plain variant id for products without options.
     const setQty = (variantId, qty) =>
       save((c) => {
         const items = { ...c.items }

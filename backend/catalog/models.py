@@ -17,6 +17,7 @@ from common.richtext import empty_doc
 from common.validators import validate_au_phone
 from tenants.models import MAX_CUTOFF_DAYS
 
+from .options import validate_definition as validate_options
 from .validators import validate_description, validate_image_url
 
 validate_sku = RegexValidator(
@@ -130,6 +131,9 @@ class Product(TenantModel):
     archived_at = models.DateTimeField(
         null=True, blank=True, help_text="Archived = removed. Doesn't count toward the plan."
     )
+    # Choices the customer makes when ordering (catalog/options.py), e.g.
+    # [{"name": "Cut", "choices": ["Uncut", "Thin 14mm"]}]. Same price whatever is chosen.
+    options = models.JSONField(default=list, blank=True, validators=[validate_options])
     privacy_groups = models.ManyToManyField(
         PrivacyGroup,
         blank=True,

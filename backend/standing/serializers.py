@@ -34,6 +34,7 @@ class StandingOrderSerializer(serializers.ModelSerializer):
         return [
             {
                 "variant": line.variant_id,
+                "options": line.options,
                 "quantity": line.quantity,
                 "product_name": line.variant.product.name,
                 "variant_name": line.variant.name,

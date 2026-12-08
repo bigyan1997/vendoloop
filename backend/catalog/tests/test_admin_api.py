@@ -265,3 +265,17 @@ class TestTenantIsolation:
         VariantFactory(sku="BRD-SD-800")  # other wholesaler
         response = api.post(PRODUCTS, new_product(CategoryFactory(tenant=tenant)))
         assert response.status_code == 201
+
+
+def test_the_product_list_doesnt_query_once_per_product(client, django_assert_max_num_queries):
+    """1,000 imported products made ~1,000 extra queries (the tenant, for each cutoff)."""
+    from catalog.tests.factories import CategoryFactory, VariantFactory
+    from catalog.tests.helpers import staff_api
+    from tenants.tests.factories import PlanFactory, TenantFactory
+
+    tenant = TenantFactory(plan=PlanFactory(limits={"customers": 10, "products": None}))
+    api = staff_api(client, tenant)
+    for i in range(12):
+        VariantFactory(product__category=CategoryFactory(tenant=tenant), sku=f"N{i}")
+    with django_assert_max_num_queries(15):
+        assert len(api.get("/api/v1/catalog/products").json()) == 12

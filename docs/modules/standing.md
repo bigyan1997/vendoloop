@@ -23,7 +23,8 @@ On screen it's always called **"Regular order"**.
 
 ### `StandingOrderLine`
 
-`variant` + `quantity` (1 to 9,999), one line per product size. Up to 100 lines. "Every week"
+`variant` + `options` (the choices, for products with options) + `quantity` (1 to 9,999), one
+line per product size and choice. Up to 100 lines. "Every week"
 edits replace the lines; orders already made keep their own copies.
 
 ### `StandingOrderSkip`

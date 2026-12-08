@@ -125,14 +125,17 @@ def usuals(customer, *, limit: int = 12) -> list[dict]:
         )
         .exclude(order__status=Order.Status.CANCELLED)
         .order_by("-order__delivery_date", "-order__number")
-        .values_list("variant_id", "quantity")
+        .values_list("variant_id", "options", "quantity")
     )
-    found: dict[int, dict] = {}
-    for variant_id, quantity in lines[:2000]:
-        if variant_id in found:
-            found[variant_id]["times"] += 1
+    found: dict[tuple, dict] = {}
+    for variant_id, chosen, quantity in lines[:2000]:
+        k = (variant_id, tuple(sorted((chosen or {}).items())))
+        if k in found:
+            found[k]["times"] += 1
         else:  # newest first, so the first one seen is the last quantity ordered
-            found[variant_id] = {"variant": variant_id, "quantity": quantity, "times": 1}
+            found[k] = {
+                "variant": variant_id, "options": chosen or {}, "quantity": quantity, "times": 1,
+            }  # fmt: skip
     ranked = sorted(found.values(), key=lambda u: -u["times"])  # stable: ties stay newest first
     return ranked[:limit]
 

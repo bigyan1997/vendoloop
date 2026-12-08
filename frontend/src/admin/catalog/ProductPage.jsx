@@ -345,6 +345,13 @@ function ProductEditor({ product, setProduct, reload, refs }) {
         </Section>
 
         <Section
+          title="Options"
+          intro="Choices the customer makes when ordering, e.g. Cut: Uncut, Thin, Thick. The price is the same whatever they choose; a size with its own price should be a size above."
+        >
+          <OptionsForm key={JSON.stringify(product.options)} product={product} disabled={archived} onSaved={setProduct} />
+        </Section>
+
+        <Section
           title={archived ? 'Restore product' : 'Archive product'}
           intro={
             archived
@@ -394,6 +401,74 @@ function confirmTitle(confirm, product) {
   if (confirm.kind === 'archive') return `Archive ${product.name}?`
   if (confirm.kind === 'restore') return `Restore ${product.name}?`
   return `${confirm.kind === 'archiveVariant' ? 'Archive' : 'Restore'} ${confirm.variant.name}?`
+}
+
+const MAX_OPTIONS = 3
+
+// Each option is typed as a name and its choices separated by commas ("Uncut, Thin 14mm").
+function OptionsForm({ product, disabled, onSaved }) {
+  const initial = (product.options || []).map((o) => ({ name: o.name, choices: o.choices.join(', ') }))
+  const [rows, setRows] = useState(initial)
+  const [state, setState] = useState({ busy: false, error: null, saved: false })
+  const dirty = JSON.stringify(rows) !== JSON.stringify(initial)
+  const payload = rows.map((r) => ({ name: r.name.trim(), choices: r.choices.split(',').map((c) => c.trim()).filter(Boolean) }))
+  const rowProblem = (p) => (!p.name ? 'Give the option a name.' : p.choices.length < 2 ? 'List at least 2 choices, separated by commas.' : null)
+  const valid = payload.every((p) => !rowProblem(p))
+
+  function change(i, field, value) {
+    setRows((current) => current.map((r, j) => (j === i ? { ...r, [field]: value } : r)))
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    setState({ busy: true, error: null, saved: false })
+    try {
+      onSaved(await apiPatch(`catalog/products/${product.id}`, { options: payload }))
+    } catch (error) {
+      setState({ busy: false, error, saved: false })
+    }
+  }
+
+  const serverError = state.error?.fieldErrors?.().options
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      {state.error && !serverError && <ErrorAlert error={state.error} />}
+      {serverError && <Alert tone="danger">{[].concat(serverError).join(' ')}</Alert>}
+      {rows.length === 0 && <p className="text-[15px] text-muted">No options: customers just pick a size and a quantity.</p>}
+      {rows.map((row, i) => (
+        <div key={i} className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-[200px_minmax(0,1fr)_auto] sm:items-start">
+          <Field label="Option" placeholder="Cut" maxLength={40} disabled={disabled} value={row.name} onChange={(e) => change(i, 'name', e.target.value)} />
+          <Field
+            label="Choices"
+            hint="Separate with commas."
+            placeholder="Uncut, Thin 14mm, Thick 20mm"
+            disabled={disabled}
+            value={row.choices}
+            onChange={(e) => change(i, 'choices', e.target.value)}
+            error={(row.name || row.choices) && rowProblem(payload[i]) ? rowProblem(payload[i]) : undefined}
+          />
+          {!disabled && (
+            <Button variant="ghost" className="sm:mt-7" onClick={() => setRows((current) => current.filter((_, j) => j !== i))} aria-label={`Remove option ${row.name || i + 1}`}>
+              Remove
+            </Button>
+          )}
+        </div>
+      ))}
+      {product.options?.length > 0 && dirty && (
+        <Alert tone="info">Orders already placed keep their choice. A regular order using a choice you remove will leave this product out, and the customer is emailed.</Alert>
+      )}
+      {!disabled && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button variant="outline" disabled={rows.length >= MAX_OPTIONS} onClick={() => setRows((current) => [...current, { name: '', choices: '' }])}>
+            Add an option
+          </Button>
+          <Button type="submit" busy={state.busy} disabled={!dirty || !valid}>
+            Save options
+          </Button>
+        </div>
+      )}
+    </form>
+  )
 }
 
 function DetailsForm({ product, refs, onSaved }) {

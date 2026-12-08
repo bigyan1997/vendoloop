@@ -487,8 +487,8 @@ def test_order_again_lists_most_ordered_with_the_last_quantity(buyer, bread, cak
     order(buyer.api, (bread, 12), when=4)
 
     assert buyer.api.get(USUALS).json() == [
-        {"variant": bread.pk, "quantity": 12, "times": 2},
-        {"variant": cake.pk, "quantity": 2, "times": 1},
+        {"variant": bread.pk, "options": {}, "quantity": 12, "times": 2},
+        {"variant": cake.pk, "options": {}, "quantity": 2, "times": 1},
     ]
 
 

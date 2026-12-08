@@ -10,6 +10,8 @@ Rules, in plain words:
 - Any error anywhere means nothing is saved. The preview lists every problem by row number.
 - Text cells starting with = + - @ are refused, so a file can't smuggle in spreadsheet
   formulas that run when someone opens an export later ("CSV injection").
+- source="b2bwave": a B2B Wave export, converted row by row first (catalog/b2bwave.py). It
+  also brings product options; our own template doesn't touch them.
 """
 
 import re
@@ -27,6 +29,7 @@ from common.richtext import doc_from_text, plain_text
 from tenants.entitlements import within_limit
 from tenants.models import MAX_CUTOFF_DAYS, Tenant
 
+from . import b2bwave
 from .models import Category, Product, Supplier, Unit, Variant, validate_sku
 from .services import description_fields
 
@@ -74,6 +77,7 @@ class Row:
     category: str
     supplier: str | None  # None = column not in the file
     description: str | None
+    options: list | None = None  # None = not in the file (our template): left as they are
     existing: Variant | None = None
 
 
@@ -91,6 +95,7 @@ class Plan:
     new_categories: list = field(default_factory=list)
     new_suppliers: list = field(default_factory=list)
     limit_message: str = ""
+    notes: dict | None = None  # what a B2B Wave conversion left out or changed
 
     @property
     def can_import(self) -> bool:
@@ -110,6 +115,7 @@ class Plan:
             "variants_unchanged": self.unchanged_variants,
             "categories_created": self.new_categories,
             "suppliers_created": self.new_suppliers,
+            "notes": self.notes,
         }
 
 
@@ -208,6 +214,7 @@ def _check_row(cells: dict, has: set, errors: list) -> Row:
             if "description" in has
             else None
         ),
+        options=cells.get("_options"),
     )
 
 
@@ -286,6 +293,7 @@ def build_plan(tenant: Tenant, cells_list: list[dict]) -> tuple[Plan, list[Row]]
                 ("category", first.category.lower(), row.category.lower()),
                 ("supplier", (first.supplier or "").lower(), (row.supplier or "").lower()),
                 ("description", first.description or "", row.description or ""),
+                ("options", str(first.options), str(row.options)),
             ):
                 if a != b:
                     plan.errors.append(
@@ -363,22 +371,36 @@ def _product_changes(row: Row) -> bool:
         current = product.supplier.name.lower() if product.supplier else ""
         if current != row.supplier.lower():
             return True
+    if row.options is not None and product.options != row.options:
+        return True
     return row.description is not None and product.description != row.description
 
 
 # --- Saving ---------------------------------------------------------------------------------
 
 
-def preview(tenant: Tenant, upload) -> dict:
-    plan, _ = build_plan(tenant, read_file(upload))
+SOURCES = ("vendoloop", "b2bwave")
+
+
+def _plan(tenant: Tenant, upload, source: str, include_inactive: bool) -> tuple[Plan, list]:
+    if source == "b2bwave":
+        cells_list, notes = b2bwave.read(upload, include_inactive=include_inactive)
+        plan, rows = build_plan(tenant, cells_list)
+        plan.notes = notes.summary()
+        return plan, rows
+    return build_plan(tenant, read_file(upload))
+
+
+def preview(tenant: Tenant, upload, *, source="vendoloop", include_inactive=False) -> dict:
+    plan, _ = _plan(tenant, upload, source, include_inactive)
     return plan.summary()
 
 
 @transaction.atomic
-def commit(request, tenant: Tenant, upload) -> dict:
+def commit(request, tenant: Tenant, upload, *, source="vendoloop", include_inactive=False) -> dict:
     """Re-checks everything (the file may differ from the preview), then saves all of it."""
     tenant = Tenant.objects.select_for_update().get(pk=tenant.pk)  # one import at a time
-    plan, rows = build_plan(tenant, read_file(upload))
+    plan, rows = _plan(tenant, upload, source, include_inactive)
     if not plan.can_import:
         return plan.summary()
 
@@ -393,6 +415,8 @@ def commit(request, tenant: Tenant, upload) -> dict:
                 tenant=tenant, name=row.category
             )
         product_data = {"name": row.product, "category": category}
+        if row.options is not None:
+            product_data["options"] = row.options
         if row.supplier is not None:
             supplier = None
             if row.supplier:
@@ -440,7 +464,8 @@ def commit(request, tenant: Tenant, upload) -> dict:
         actor=request.user,
         request=request,
         file=upload.name[:100],
-        **{k: v for k, v in summary.items() if k not in ("errors", "can_import")},
+        source=source,
+        **{k: v for k, v in summary.items() if k not in ("errors", "can_import", "notes")},
     )
     # TODO(phase1): clear cached prices for the changed variants once pricing caches them.
     return {**summary, "imported": True}

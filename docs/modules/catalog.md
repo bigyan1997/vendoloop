@@ -29,6 +29,16 @@ link CSV rows to products. `privacy_groups`: empty = every customer sees it (see
 most 1200 px; see `common/images.py`). The API's `photo_url` is the uploaded photo, else
 `image_url`, else `null`; the customer catalogue gets the same value as `image_url`.
 
+**Options** (`options`, `catalog/options.py`, agreed 08/12/2026). Choices the customer makes
+when ordering, like B2B Wave: one product, pick an option before adding it. Stored as
+`[{"name": "Cut", "choices": ["Uncut", "Thin 14mm"]}]`: up to 3 options, 2 to 30 choices each
+(names 40 characters, choices 60), no repeats (ignoring case); spaces are tidied. **Every
+option must be chosen, and the price is the same whatever is chosen**: a size with its own
+price is a variant. The choice is checked and copied onto the order line (see
+[orders.md](orders.md)). Changing options never touches placed orders; a regular order using
+a removed choice leaves that product out (the customer is emailed). The admin product page
+has an Options section; the customer catalogue gets `options` on each product.
+
 **Descriptions.** `description_rich` is the formatted description (rich-text JSON with the
 `simple` profile: paragraphs, lists, bold, italic, underline, links; 2,000 characters; see
 [common.md](common.md)). `description` is its **plain-text copy**, used for search, the
@@ -169,18 +179,49 @@ Rules:
 - Safety: `.xlsx` or `.csv` only (see docs/modules/common.md), 2 MB and 5,000 rows max, 30 uploads
   per user per hour, and **cells starting with `= + - @` are refused** so a file can't plant
   spreadsheet formulas ("CSV injection").
-- Each import writes one `catalog.import` audit entry with the counts.
+- Each import writes one `catalog.import` audit entry with the counts and the `source`.
+
+### Importing a B2B Wave export (`catalog/b2bwave.py`)
+
+For wholesalers moving from B2B Wave: in B2B Wave, Products → Export, then here Products →
+Import → **"B2B Wave export"** (form field `source=b2bwave`; `include_inactive=yes` also brings
+in switched-off products, hidden). Each export row is turned into a row of our template, so the
+preview, every check, the plan limit and the all-or-nothing save are exactly the same.
+
+| B2B Wave column | Becomes |
+|---|---|
+| `product_sku`, `product_name` | SKU, product name |
+| First price column (between `product_desc` and `product_tax`) | Base price. Other price lists are ignored |
+| `product_tax` | Taxable = GST, Non Taxable = GST-free |
+| `category_path` `A/B` | One category `A – B` (our categories are one level) |
+| Name ending "Box of 12" (box, pack, tray, bag, case, crate, carton, tub, bucket) | Variant "Box of 12", unit box, pack 12. Otherwise "Each" |
+| `product_desc` (HTML) | Plain text, max 2,000 characters |
+| `available_options` + `option_values_…` | Product options ("Select Loaf Cut Size" → "Loaf Cut Size") |
+| `product_active` = 0 | Skipped (or hidden, if asked) |
+| `is_private` = 1 | Imported hidden |
+
+The preview's `notes` list what was changed or left out: switched-off products skipped,
+private products hidden, repeated SKUs (the active row is kept), options exported as "all"
+(add them by hand), shortened descriptions, and repeated names (the later one becomes
+"Name (SKU)"). Photos, stock text, min/max quantities and customer access aren't imported.
+
+Limits for B2B Wave files only: 10 MB, 200 columns, 120 MB unzipped (their HTML
+descriptions make big exports: 2,200 products ≈ 55 MB unzipped). Rows are streamed.
 
 ## Tests
 
-`pytest catalog` (74 tests):
+`pytest catalog` (119 tests):
 - database rules
 - the cutoff fallback and Sydney/daylight-saving lock times
 - admin create, update, archive and restore, search
 - duplicates, plan limits, the 2FA requirement, café and signed-out access
 - **tenant isolation**: lists, 404s, and refusing another wholesaler's category or supplier id
 - café browsing (hidden items, nothing internal leaked, pending cafés blocked)
+- product options are tested with ordering in `orders/tests/test_options.py`
 - CSV import: preview, commit, updates, every row error, all-or-nothing, the plan limit,
   file checks, encodings, isolation
+- B2B Wave import (`test_b2bwave_import.py`): column mapping, notes, switched-off and private
+  products, re-import unchanged, wrong file refused, formulas, plan limit, isolation
+- the admin product list's query count stays flat (no query per product)
 
 The default-cutoff endpoint is tested in `tenants/tests/test_ordering_settings.py`.

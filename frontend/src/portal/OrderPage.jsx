@@ -6,9 +6,10 @@ import Button from '../shared/components/Button'
 import QtyStepper from '../shared/components/QtyStepper'
 import { Badge, Card, ConfirmDialog, Loading } from '../shared/components/ui'
 import { auDateTime, longDay, money, packText, plural } from '../shared/format'
-import { isOpen, ORDER_STATUS } from '../shared/orders'
+import { isOpen, ORDER_STATUS, sizeText } from '../shared/orders'
 import useApi from '../shared/useApi'
 import { useCart } from './cart'
+import { lineKey } from './ordering'
 import CustomerLayout from './CustomerLayout'
 
 // One order. Before each product's cutoff the customer can change its quantity or remove it;
@@ -55,7 +56,7 @@ function Order({ order, onChange, contact }) {
   // there for those products). The cart re-checks prices and what can still be ordered.
   const reorderable = order.lines.filter((l) => !l.removed_at)
   function orderAgain() {
-    reorderable.forEach((l) => cart.setQty(l.variant, l.quantity))
+    reorderable.forEach((l) => cart.setQty(lineKey(l.variant, l.options), l.quantity))
     navigate('/cart')
   }
 
@@ -145,7 +146,7 @@ function Order({ order, onChange, contact }) {
                 {order.removed_lines.map((line) => (
                   <li key={line.id}>
                     <s>
-                      {line.product_name} · {line.variant_name} × {line.quantity}
+                      {line.product_name} · {sizeText(line)} × {line.quantity}
                     </s>{' '}
                     · removed {auDateTime(line.removed_at)}
                   </li>
@@ -247,7 +248,7 @@ function Line({ order, line, onChange }) {
   const [qty, setQty] = useState(line.quantity)
   const [state, setState] = useState({ busy: false, error: null })
   const [removing, setRemoving] = useState(false)
-  const name = `${line.product_name} ${line.variant_name}`
+  const name = `${line.product_name} ${sizeText(line)}`
   const url = `orders/${order.number}/lines/${line.id}`
 
   async function save() {
@@ -266,7 +267,7 @@ function Line({ order, line, onChange }) {
         <div className="min-w-0 flex-1">
           <p className="font-bold text-ink">{line.product_name}</p>
           <p className="text-sm text-muted">
-            {line.variant_name} · {packText(line)} · {line.sku} · {money(line.unit_price)} each{line.gst_applicable ? ' + GST' : ', GST-free'}
+            {sizeText(line)} · {packText(line)} · {line.sku} · {money(line.unit_price)} each{line.gst_applicable ? ' + GST' : ', GST-free'}
           </p>
           {isOpen(order) && (
             <p className="mt-1 text-sm text-muted">{line.can_change ? `Change by ${auDateTime(line.lock_at)}` : `Locked ${auDateTime(line.lock_at)}`}</p>
@@ -317,7 +318,7 @@ function Line({ order, line, onChange }) {
           setRemoving(false)
         }}
       >
-        {line.variant_name} × {line.quantity} comes off order #{order.number}.
+        {sizeText(line)} × {line.quantity} comes off order #{order.number}.
       </ConfirmDialog>
     </li>
   )

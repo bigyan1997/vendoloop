@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .models import Category, PrivacyGroup, Product, Supplier, Variant
+from .options import clean_definition as clean_options
 from .selectors import cutoff_rule
 from .services import description_fields
 
@@ -104,12 +105,19 @@ class ProductSerializer(serializers.ModelSerializer):
             "is_active",
             "archived_at",
             "privacy_groups",
+            "options",
             "variants",
         ]
         read_only_fields = ["archived_at"]
 
     def validate_name(self, value):
         return value.strip()
+
+    def validate_options(self, value):
+        try:
+            return clean_options(value)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages) from error
 
     def validate(self, attrs):
         """The formatted description wins; plain text (older clients) is turned into one."""
@@ -209,7 +217,9 @@ class BrowseProductSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = ["id", "name", "description", "description_rich", "image_url", "variants"]
+        fields = [
+            "id", "name", "description", "description_rich", "image_url", "options", "variants",
+        ]  # fmt: skip
 
 
 class BrowseCategorySerializer(serializers.ModelSerializer):

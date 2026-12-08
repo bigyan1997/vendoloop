@@ -26,5 +26,10 @@ export function sumMoney(values) {
 }
 
 export function productLine(line) {
-  return `${line.product_name} · ${line.variant_name}`
+  return `${line.product_name} · ${sizeText(line)}`
+}
+
+// A line's size plus the customer's choices: "800g, Thin 14mm".
+export function sizeText(line) {
+  return [line.variant_name, ...Object.values(line.options || {})].filter(Boolean).join(', ')
 }

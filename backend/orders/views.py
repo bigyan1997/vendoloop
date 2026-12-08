@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from accounts.permissions import IsApprovedCustomer, IsTenantAdmin
 from accounts.throttling import ApplyUserThrottle
 from accounts.view_as import acting_customer
+from catalog import options
 
 from . import selectors, services
 from .models import OrderLine
@@ -221,7 +222,14 @@ def admin_order_view(request, number):
 def admin_add_line_view(request, number):
     order = _admin_order(request, number)
     data = _valid(LineInSerializer, request)
-    services.add_line(request, order, data["variant"], data["quantity"], as_office=True)
+    services.add_line(
+        request,
+        order,
+        data["variant"],
+        data["quantity"],
+        as_office=True,
+        chosen=options.key(data["options"]),
+    )
     return Response(OrderSerializer(_fresh(order, True)).data)
 
 

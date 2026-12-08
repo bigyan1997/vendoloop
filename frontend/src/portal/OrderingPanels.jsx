@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { deadlineText, greeting, longDay, money, packText, plural } from '../shared/format'
 import { useCart } from './cart'
+import { lineKey, optionsText } from './ordering'
 import { AddToCart, Thumb } from './ProductViews'
 
 // The catalogue's panels: the welcome band, "Order again", and the order summary
@@ -75,7 +76,7 @@ export function MinimumBar({ minimum, have, dark = false }) {
 export function OrderAgain({ usuals, canOrder }) {
   const cart = useCart()
   if (!usuals.length) return null
-  const notYet = usuals.filter((u) => cart.qty(u.variant.id) === 0)
+  const notYet = usuals.filter((u) => cart.qty(lineKey(u.variant.id, u.options)) === 0)
   return (
     <section id="order-again" aria-labelledby="order-again-h" className="mt-8 scroll-mt-24">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -88,7 +89,7 @@ export function OrderAgain({ usuals, canOrder }) {
         {canOrder && notYet.length > 1 && (
           <button
             type="button"
-            onClick={() => notYet.forEach((u) => cart.setQty(u.variant.id, u.quantity))}
+            onClick={() => notYet.forEach((u) => cart.setQty(lineKey(u.variant.id, u.options), u.quantity))}
             className="inline-flex min-h-11 items-center rounded-[10px] border border-line bg-white px-4 text-sm font-bold text-ink hover:border-ink/40"
           >
             Add all {notYet.length} to cart
@@ -96,15 +97,15 @@ export function OrderAgain({ usuals, canOrder }) {
         )}
       </div>
       <ul className="-mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
-        {usuals.map(({ variant, product, quantity }) => (
-          <li key={variant.id} className="w-[232px] flex-none snap-start">
+        {usuals.map(({ variant, product, quantity, options }) => (
+          <li key={lineKey(variant.id, options)} className="w-[232px] flex-none snap-start">
             <article className="flex h-full flex-col rounded-2xl border border-line bg-white p-4">
               <div className="flex gap-3">
                 <Thumb product={product} className="size-12 rounded-lg text-sm" />
                 <div className="min-w-0">
                   <h3 className="line-clamp-2 text-sm leading-snug">{product.name}</h3>
                   <p className="truncate text-xs text-muted">
-                    {[...new Set([variant.name, packText(variant)])].join(' · ')}
+                    {[...new Set([variant.name, packText(variant)]), optionsText(options)].filter(Boolean).join(' · ')}
                   </p>
                 </div>
               </div>
@@ -114,7 +115,7 @@ export function OrderAgain({ usuals, canOrder }) {
               </p>
               {canOrder && (
                 <div className="mt-3 flex justify-center">
-                  <AddToCart variant={variant} name={`${product.name} ${variant.name}`} qty={quantity} label={`Add ${quantity}`} />
+                  <AddToCart variant={variant} product={product} chosen={options} qty={quantity} label={`Add ${quantity}`} />
                 </div>
               )}
             </article>
@@ -146,7 +147,7 @@ export function OrderPanel({ estimate, minimum, have, next }) {
               <div className="min-w-0">
                 <p className="truncate font-bold text-ink">{line.product.name}</p>
                 <p className="truncate text-xs text-muted">
-                  {line.variant.name} × {line.qty}
+                  {[line.variant.name, optionsText(line.options)].filter(Boolean).join(', ')} × {line.qty}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -154,7 +155,7 @@ export function OrderPanel({ estimate, minimum, have, next }) {
                 <button
                   type="button"
                   onClick={() => cart.setQty(line.id, 0)}
-                  aria-label={`Remove ${line.product.name} ${line.variant.name}`}
+                  aria-label={`Remove ${line.product.name} ${line.variant.name} ${optionsText(line.options)}`.trim()}
                   className="flex size-9 items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-danger"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">

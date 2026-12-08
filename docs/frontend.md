@@ -150,7 +150,7 @@ shown once). The API refuses admin calls without it anyway.
 | `/admin/privacy-groups` | Privacy groups, with how many products and customers each has |
 | `/admin/products` | Products (in catalogue / archived), category and "who sees it" filters, search by name or SKU, **Import** from Excel or CSV, and **CSV export in the import format** (edit in Excel, import back) |
 | `/admin/products/new` | A product and its sizes, saved together. GST must be chosen for every size (no default) |
-| `/admin/products/<id>` | Edit details; sizes table with SKU, pack, base price, GST and the cutoff that applies (and where it comes from); add, edit, archive and restore sizes; archive or restore the product |
+| `/admin/products/<id>` | Edit details; sizes table with SKU, pack, base price, GST and the cutoff that applies (and where it comes from); add, edit, archive and restore sizes; **Options** (up to 3, choices typed with commas); archive or restore the product |
 | `/admin/categories` | Categories with position, show/hide and an optional own cutoff |
 | `/admin/suppliers` | Suppliers with contact details, in use or not |
 | `/admin/team` | Members (owner can remove anyone but themselves), open invitations (send again / cancel), **Invite staff** (owner) |

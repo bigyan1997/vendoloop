@@ -105,9 +105,11 @@ export const apiPut = (path, body) => api('PUT', path, body)
 export const apiDelete = (path) => api('DELETE', path)
 
 // Uploads one file as form field "file" (CSV imports).
-export function apiUpload(path, file) {
+// fields: extra form fields sent with the file, e.g. { source: 'b2bwave' }.
+export function apiUpload(path, file, fields = {}) {
   const form = new FormData()
   form.append('file', file)
+  for (const [key, value] of Object.entries(fields)) form.append(key, value)
   return api('POST', path, form)
 }
 

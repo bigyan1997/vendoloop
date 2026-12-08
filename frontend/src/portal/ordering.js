@@ -22,16 +22,59 @@ export function unitPrice(variant, qty) {
   return price
 }
 
+// A cart line's key: the size's id, plus the customer's choices when the product has
+// options ("12" or '12:[["Cut","Thin 14mm"]]'). Same product, different choice = another line.
+export function lineKey(variantId, options) {
+  const pairs = Object.entries(options || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return pairs.length ? `${variantId}:${JSON.stringify(pairs)}` : String(variantId)
+}
+
+// lineKey() the other way round. Anything odd gives null (the cart drops it).
+export function parseKey(key) {
+  const text = String(key)
+  const at = text.indexOf(':')
+  const id = at < 0 ? text : text.slice(0, at)
+  if (!/^\d+$/.test(id)) return null
+  if (at < 0) return { variant: Number(id), options: {} }
+  try {
+    const pairs = JSON.parse(text.slice(at + 1))
+    if (!Array.isArray(pairs) || !pairs.every((p) => Array.isArray(p) && p.length === 2 && p.every((s) => typeof s === 'string'))) return null
+    return { variant: Number(id), options: Object.fromEntries(pairs) }
+  } catch {
+    return null
+  }
+}
+
+// {"Cut": "Thin 14mm", "Bread": "White"} -> "Thin 14mm, White"
+export function optionsText(options) {
+  return Object.values(options || {}).join(', ')
+}
+
+// Are these choices still right for the product (every option chosen, each one offered)?
+export function choicesValid(product, options) {
+  const defs = product.options || []
+  const chosen = options || {}
+  if (Object.keys(chosen).length !== defs.length) return false
+  return defs.every((o) => o.choices.includes(chosen[o.name]))
+}
+
+// The first option still to choose, or null when all are chosen.
+export function missingOption(product, chosen) {
+  return (product.options || []).find((o) => !chosen?.[o.name]) || null
+}
+
 // The cart's lines that are still on the menu, with an estimated total ex GST.
+// Each line: { id (the cart key), variantId, options, qty, total, product, variant, category }.
 export function estimateCart(items, index) {
   const lines = []
   let subtotal = 0
-  for (const [id, qty] of Object.entries(items)) {
-    const found = index[id]
-    if (!found) continue
+  for (const [key, qty] of Object.entries(items)) {
+    const parsed = parseKey(key)
+    const found = parsed && index[parsed.variant]
+    if (!found || !choicesValid(found.product, parsed.options)) continue
     const total = Math.round(unitPrice(found.variant, qty) * qty * 100) / 100
     subtotal += total
-    lines.push({ id: Number(id), qty, total, ...found })
+    lines.push({ id: key, variantId: parsed.variant, options: parsed.options, qty, total, ...found })
   }
   return { lines, subtotal: Math.round(subtotal * 100) / 100 }
 }

@@ -5,7 +5,7 @@ import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
 import { Badge, ConfirmDialog, Loading, Section } from '../../shared/components/ui'
 import { longDay, money, parsePrice, plural, shortDay } from '../../shared/format'
-import { ORDER_STATUS } from '../../shared/orders'
+import { ORDER_STATUS, sizeText } from '../../shared/orders'
 import useApi from '../../shared/useApi'
 import { ErrorAlert } from '../pricing/shared'
 
@@ -195,7 +195,7 @@ export function RegularOrders({ cafe }) {
                   </Button>
                 )}
               </div>
-              <p className="mt-2 text-sm text-body">{s.lines.map((l) => `${l.quantity} × ${l.product_name} (${l.variant_name})`).join(' · ')}</p>
+              <p className="mt-2 text-sm text-body">{s.lines.map((l) => `${l.quantity} × ${l.product_name} (${sizeText(l)})`).join(' · ')}</p>
               {s.upcoming.length > 0 && (
                 <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
                   <span className="text-muted">Coming up:</span>

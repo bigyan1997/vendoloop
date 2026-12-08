@@ -4,6 +4,24 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 08/12/2026
 
+**Importing B2B Wave exports.** Products → Import takes B2B Wave's own export as it is, so a
+wholesaler moving over doesn't have to rearrange 40+ columns. Agreed: two-level categories
+become one ("Cookies & Biscuits – Biscuits"); only the first price column is used (other
+price lists are set up here); switched-off products are left out unless asked; private
+products come in hidden; a repeated SKU keeps the active row; a repeated name gets its SKU
+added. *Why:* the export converts into our own import rows, so there's one set of checks
+and one preview, not a second importer to keep safe.
+
+**Admin product list: one query, not one per product.** Found importing ~1,000 products (999
+queries, 1.4 s → 3 queries, 0.6 s). A test caps the query count.
+
+**Product options, like B2B Wave.** One product; the customer picks an option ("Cut: Uncut /
+Thin 14mm") before adding it. Every option must be chosen and the price doesn't change: a
+size with its own price stays a variant. Options live on the product as JSON (no extra
+tables); the choice is copied onto order lines and regular-order lines, and different choices
+are separate lines. *Why:* wholesalers coming from B2B Wave use options for cut, bread type
+and similar, and the production team needs to know how many to slice.
+
 **Regular orders (standing orders).** Agreed rules: below the minimum, the order is still
 made and flagged to the office (missing a regular delivery is worse than a small order);
 pausing cancels upcoming orders that haven't reached a cutoff and resuming makes them again;

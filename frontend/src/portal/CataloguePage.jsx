@@ -6,7 +6,7 @@ import { useTenant } from '../shared/tenant'
 import useApi from '../shared/useApi'
 import { useCart } from './cart'
 import CustomerLayout from './CustomerLayout'
-import { estimateCart, nextDelivery, usualNotice, variantIndex } from './ordering'
+import { choicesValid, estimateCart, nextDelivery, usualNotice, variantIndex } from './ordering'
 import { CartBar, OrderAgain, OrderPanel, WelcomeBand } from './OrderingPanels'
 import { CardsView, ListView } from './ProductViews'
 
@@ -33,7 +33,10 @@ export default function CataloguePage() {
 
   // "Order again": their usual products that they can still order.
   const usualItems = useMemo(
-    () => (usuals.data || []).filter((u) => index[u.variant]).map((u) => ({ ...index[u.variant], quantity: u.quantity })),
+    () =>
+      (usuals.data || [])
+        .filter((u) => index[u.variant] && choicesValid(index[u.variant].product, u.options))
+        .map((u) => ({ ...index[u.variant], quantity: u.quantity, options: u.options || {} })),
     [usuals.data, index],
   )
 
