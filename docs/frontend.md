@@ -22,7 +22,7 @@ downloads the website, and a visitor to the website never downloads the portal o
 
 | Address | Page |
 |---|---|
-| `/` | Homepage: hero with a product preview, "built for", 6 features, how it works, sales band, integrations, final call to action |
+| `/` | Homepage: hero with a product preview, "built for", **before and after** ("Still taking orders by text at 10 pm?"), **feature tabs with real screenshots** (Ordering page, Delivery days & cutoffs, Orders, Prices, Customers), 6 features, how it works, sales band, integrations, final call to action |
 | `/pricing` | The three plans, add-ons, full comparison table, questions |
 | `/start` | "Start free trial" form (the waitlist). `?plan=growth` picks the plan, `?demo=1` ticks "I'd like a walkthrough" |
 | `/login` | "Find your ordering site": type `northside`, go to `northside.vendoloop.com.au/login`. Nothing is looked up |
@@ -30,7 +30,13 @@ downloads the website, and a visitor to the website never downloads the portal o
 
 **All the words and plan details are in `marketing/content.js`.** Things not built yet carry
 `soon: true`, which shows an "On the way" tag; remove it when the feature ships. Prices and
-limits there must match "Plans and prices" in [modules/marketing.md](modules/marketing.md). No made-up testimonials, logos or numbers.
+limits there must match "Plans and prices" in [modules/marketing.md](modules/marketing.md).
+
+**Screenshots** for the feature tabs are in `public/marketing/*.webp` (1600×1000, about
+50–70 kB each). They're real screens filled with made-up demo data (Harbour Provisions and
+its cafés), never a real customer's. Retake them when those screens change: load demo data
+into a throwaway database, sign in, screenshot at 1280×800 (scale 1.5), resize to 1600×1000
+and save as WebP. No made-up testimonials, logos or numbers.
 
 ## Folders
 

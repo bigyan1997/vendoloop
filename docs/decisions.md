@@ -4,6 +4,13 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 08/12/2026
 
+**Homepage: ideas from B2B Wave's site, not its look.** The owner liked b2bwave.com. We
+took its patterns (feature tabs with real screenshots, a before/after comparison, plain
+everyday wording) and kept Vendoloop's own charcoal and orange design, logo and delivery-loop
+motif. *Why:* B2B Wave is the competitor we position against; copying its look, pictures or
+words would make us look like a clone and could be a legal problem. Its stats, review badges,
+customer logos and quotes are left out until we have real ones.
+
 **No separate Vendoloop admin app yet; "Set up account" lives in the Django admin.** The
 Django admin (platform staff, two-factor) is enough while there are few wholesalers and one
 or two of us. A waitlist entry becomes a wholesaler with one button. *Why:* a custom admin

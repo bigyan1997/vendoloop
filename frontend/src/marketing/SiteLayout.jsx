@@ -7,7 +7,7 @@ const YEAR = new Date().getFullYear()
 // Header and footer for Vendoloop's own website (root domain).
 
 const NAV = [
-  { to: '/#features', label: 'Features' },
+  { to: '/#tour', label: 'Features' },
   { to: '/#how', label: 'How it works' },
   { to: '/#integrations', label: 'Integrations' },
   { to: '/pricing', label: 'Pricing' },

@@ -167,7 +167,9 @@ Demo tip: it's easiest to show at a moment when tomorrow's cutoff hasn't passed 
 
 The main address, with no wholesaler in front, is Vendoloop's own website.
 
-- **Homepage:** the menu links scroll to Features, How it works and Integrations. Things not
+- **Homepage:** "Still taking orders by text at 10 pm?" compares life without and with
+  Vendoloop; **See it working** has tabs with real screenshots (click them, or use the arrow
+  keys). The menu links scroll to Features, How it works and Integrations. Things not
   built yet say "On the way". On a phone, the menu is behind the **Menu** button.
 - **Pricing** (`/pricing`): the three plans, add-ons, the full comparison and questions.
   **Start free trial** on a plan opens the form with that plan chosen; **Talk to us** on Pro

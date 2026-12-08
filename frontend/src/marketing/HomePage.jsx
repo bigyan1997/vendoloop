@@ -1,16 +1,19 @@
 import { AT_RISK, BUILT_FOR, FEATURES, INTEGRATIONS, PREVIEW_LINES, STEPS } from './content'
+import { BeforeAfter, Showcase } from './Showcase'
 import SiteLayout, { ButtonLink, Eyebrow, SoonTag } from './SiteLayout'
 import usePageTitle from './usePageTitle'
 
-// Vendoloop's homepage (root domain). Layout from the design canvas: dark hero with a
-// product preview → "built for" strip → features → how it works → orange sales band →
-// integrations → final call to action → footer.
+// Vendoloop's homepage (root domain): dark hero with a product preview → "built for" strip →
+// before and after → feature tabs with real screenshots → everything around the order →
+// how it works → orange sales band → integrations → final call to action → footer.
 export default function HomePage() {
   usePageTitle(null)
   return (
     <SiteLayout>
       <Hero />
       <BuiltFor />
+      <BeforeAfter />
+      <Showcase />
       <Features />
       <HowItWorks />
       <SalesBand />
@@ -30,8 +33,8 @@ function Hero() {
             Wholesale ordering, on a <span className="text-flame">loop</span>.
           </h1>
           <p className="max-w-[560px] text-lg leading-relaxed text-on-dark sm:text-[19px]">
-            Give your cafés and restaurants a branded ordering page with their own prices, standing orders and cutoffs. Orders flow straight to your
-            team, your suppliers and your vans.
+            Your cafés and restaurants order from your own page, at their own prices, before your cutoffs. You get tomorrow’s orders in one list,
+            not scattered across texts, emails and voicemail.
           </p>
           <div className="flex flex-wrap gap-3">
             <ButtonLink to="/start">Start 14-day free trial</ButtonLink>

@@ -17,6 +17,72 @@ export const PREVIEW_LINES = [
   { name: 'Almond croissant · box 6', meta: 'Open · changes close 2:00 pm', qty: 2 },
 ]
 
+// "Before and after": how ordering works today, and with Vendoloop.
+export const BEFORE = [
+  'Orders arrive by text, email, voicemail and the odd napkin',
+  'Someone retypes every order into a spreadsheet at night',
+  'A café changes its order after you’ve already baked',
+  'Every café has different prices, and you have to remember them',
+  'Calls asking “what did we order last week?”',
+]
+export const AFTER = [
+  'Every café orders from one page, on their phone or laptop',
+  'Orders land in one list, grouped by delivery day',
+  'Each product locks at its own cutoff, automatically',
+  'Every café sees only its own prices and deals',
+  'Cafés see their own order history, any time',
+]
+
+// Feature tabs with real screenshots (demo data: a made-up wholesaler, Harbour Provisions).
+// Screenshots live in public/marketing/. Retake them when these screens change.
+export const SHOWCASE = [
+  {
+    id: 'portal',
+    tab: 'Ordering page',
+    title: 'Your own ordering page, with your name on it.',
+    text: 'Cafés sign in and see your products with their own prices. No app to install, and nobody else’s prices.',
+    points: ['Your logo and brand colour', 'Quantity deals shown up front', 'Hide products from some customers'],
+    image: '/marketing/portal.webp',
+    alt: 'A café’s product list on Harbour Provisions’ ordering page, with their prices and quantity deals',
+  },
+  {
+    id: 'cutoffs',
+    tab: 'Delivery days & cutoffs',
+    title: 'Cutoffs that enforce themselves.',
+    text: 'Cafés pick one of your delivery days. Each product has its own cutoff, so the bread that needs a day’s notice can’t sneak in late.',
+    points: ['Your delivery days only', 'Too-late products flagged before they order', 'Minimum order per delivery day'],
+    image: '/marketing/cart.webp',
+    alt: 'The cart: delivery day picker, per-product cutoff time and the minimum order reached',
+  },
+  {
+    id: 'orders',
+    tab: 'Orders',
+    title: 'Tomorrow’s orders, already in one list.',
+    text: 'Every order lands by delivery day, with totals. Change anything for a café, and late changes are flagged so nothing slips through.',
+    points: ['Today, tomorrow and upcoming at a glance', 'Late changes flagged', 'Export to a spreadsheet'],
+    image: '/marketing/orders.webp',
+    alt: 'The wholesaler’s orders list grouped by delivery day, with order totals',
+  },
+  {
+    id: 'prices',
+    tab: 'Prices',
+    title: 'Every café’s price, without the cheat sheet.',
+    text: 'Price lists with quantity breaks, group discounts and one-off prices for a single café. The right price is worked out for every order.',
+    points: ['Price lists and quantity breaks', 'Group discounts, e.g. hotels', 'One-off prices for one café'],
+    image: '/marketing/prices.webp',
+    alt: 'A price list with list prices and quantity breaks next to the base prices',
+  },
+  {
+    id: 'customers',
+    tab: 'Customers',
+    title: 'Every customer, and everything about them.',
+    text: 'Approve trade applications, see each café’s orders, give them their own minimum and payment terms, or pause ordering when invoices are overdue.',
+    points: ['Approve new trade accounts', 'Own terms and minimum per café', 'Order for them while they’re on the phone'],
+    image: '/marketing/customers.webp',
+    alt: 'One café’s page: business details, pricing and their latest orders',
+  },
+]
+
 export const FEATURES = [
   {
     title: 'Standing orders & cutoffs',
