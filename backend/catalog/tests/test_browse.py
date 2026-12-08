@@ -29,6 +29,7 @@ def test_approved_cafe_sees_orderable_products_by_category(client, tenant):
         {
             "id": bread.id,
             "name": "Bread",
+            "parent": None,
             "products": [
                 {
                     "id": variant.product.id,

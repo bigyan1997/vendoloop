@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
-import { useAuth } from '../shared/auth'
+import { accessFor, useAuth } from '../shared/auth'
 import PoweredBy from '../shared/components/PoweredBy'
 import TenantMark from '../shared/components/TenantMark'
 import { useTenant } from '../shared/tenant'
@@ -12,8 +12,9 @@ const YEAR = new Date().getFullYear()
 // Used by the landing page and their own pages (/pages/<address>).
 export default function SiteLayout({ children }) {
   const { tenant } = useTenant()
-  const { status } = useAuth()
+  const { status, me } = useAuth()
   const signedIn = status === 'signedIn'
+  const staff = signedIn && accessFor(me) === 'admin'
   const menu = tenant.menu || []
   const landing = tenant.landing || {}
 
@@ -22,7 +23,7 @@ export default function SiteLayout({ children }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-bold focus:text-ink">
         Skip to content
       </a>
-      <Header tenant={tenant} signedIn={signedIn} pages={menu.filter((p) => p.in_header)} hasAreas={(landing.delivery_areas || []).length > 0} />
+      <Header tenant={tenant} signedIn={signedIn} staff={staff} pages={menu.filter((p) => p.in_header)} hasAreas={(landing.delivery_areas || []).length > 0} />
       <main id="main" className="flex-1">
         {children}
       </main>
@@ -31,13 +32,16 @@ export default function SiteLayout({ children }) {
   )
 }
 
-function Header({ tenant, signedIn, pages, hasAreas }) {
+function Header({ tenant, signedIn, staff, pages, hasAreas }) {
   // With no pages of their own, link to the landing page's sections instead.
   const links = pages.length
     ? pages.map((p) => ({ to: `/pages/${p.slug}`, label: p.title }))
     : [{ to: '/welcome#how', label: 'How it works' }, ...(hasAreas ? [{ to: '/welcome#areas', label: 'Delivery areas' }] : [])]
   const inline = links.slice(0, INLINE_PAGES)
   const more = links.slice(INLINE_PAGES)
+  // Products: the team's preview, a customer's ordering page; visitors sign in first
+  // (products and prices are for trade customers only).
+  const products = staff ? '/preview' : signedIn ? '/' : '/login'
 
   return (
     <header className="relative z-20 bg-ink">
@@ -48,6 +52,7 @@ function Header({ tenant, signedIn, pages, hasAreas }) {
         </Link>
         <nav aria-label="Main" className="flex shrink-0 items-center gap-1 sm:gap-2">
           <div className="hidden items-center gap-1 lg:flex">
+            <MenuLink to={products}>Products</MenuLink>
             {inline.map((l) => (
               <MenuLink key={l.to} to={l.to}>
                 {l.label}
@@ -56,13 +61,13 @@ function Header({ tenant, signedIn, pages, hasAreas }) {
             {more.length > 0 && <MoreMenu links={more} />}
             <MenuLink to="/welcome#apply">Apply</MenuLink>
           </div>
-          <MobileMenu links={[...links, { to: '/welcome#apply', label: 'Apply for a trade account' }]} />
+          <MobileMenu links={[{ to: products, label: 'Products' }, ...links, { to: '/welcome#apply', label: 'Apply for a trade account' }]} />
           <Link
-            to={signedIn ? '/' : '/login'}
+            to={staff ? '/admin' : signedIn ? '/' : '/login'}
             className="ml-1 inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-primary px-4 text-[15px] font-bold text-white hover:bg-primary-hover sm:px-5"
           >
-            <span className="sm:hidden">{signedIn ? 'Ordering' : 'Log in'}</span>
-            <span className="hidden sm:inline">{signedIn ? 'Go to ordering' : 'Customer login'}</span>
+            <span className="sm:hidden">{staff ? 'Admin' : signedIn ? 'Ordering' : 'Log in'}</span>
+            <span className="hidden sm:inline">{staff ? 'Back to admin' : signedIn ? 'Go to ordering' : 'Customer login'}</span>
           </Link>
         </nav>
       </div>

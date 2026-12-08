@@ -6,7 +6,9 @@ Rules, in plain words:
 - A row whose SKU already exists updates that variant (and its product). New SKUs are added.
 - Optional columns you leave out of the file aren't touched. If a column is there and a cell
   is blank, that value is cleared (e.g. no supplier, no own cutoff).
-- Categories and suppliers named in the file are created if they don't exist yet.
+- Categories and suppliers named in the file are created if they don't exist yet. A category
+  can be a path, "Breads/Loaves/Sourdough" (up to 3 levels); missing levels are created.
+- extra_categories (optional): other categories the product also shows in, separated by ";".
 - Any error anywhere means nothing is saved. The preview lists every problem by row number.
 - Text cells starting with = + - @ are refused, so a file can't smuggle in spreadsheet
   formulas that run when someone opens an export later ("CSV injection").
@@ -30,7 +32,7 @@ from tenants.entitlements import within_limit
 from tenants.models import MAX_CUTOFF_DAYS, Tenant
 
 from . import b2bwave
-from .models import Category, Product, Supplier, Unit, Variant, validate_sku
+from .models import MAX_CATEGORY_DEPTH, Category, Product, Supplier, Unit, Variant, validate_sku
 from .services import description_fields
 
 MAX_ERRORS_SHOWN = 200
@@ -38,6 +40,7 @@ MAX_ERRORS_SHOWN = 200
 REQUIRED = ["sku", "product", "variant", "unit", "price_ex_gst", "gst", "category"]
 OPTIONAL = [
     "pack_size",
+    "extra_categories",
     "supplier",
     "description",
     "active",
@@ -52,8 +55,9 @@ TEMPLATE_EXAMPLE = {
     "unit": "each",
     "price_ex_gst": "6.50",
     "gst": "no",
-    "category": "Bread",
+    "category": "Breads/Loaves",
     "pack_size": "1",
+    "extra_categories": "Best sellers",
     "supplier": "Sonoma Bakery",
     "description": "Naturally leavened, baked fresh daily.",
     "active": "yes",
@@ -74,7 +78,8 @@ class Row:
     sku: str
     product: str
     variant: dict
-    category: str
+    category: tuple  # the path, e.g. ("Breads", "Loaves")
+    extra_categories: list | None  # paths; None = column not in the file
     supplier: str | None  # None = column not in the file
     description: str | None
     options: list | None = None  # None = not in the file (our template): left as they are
@@ -198,7 +203,12 @@ def _check_row(cells: dict, has: set, errors: list) -> Row:
         sku=sku,
         product=_text(cells, "product", errors, number, max_length=150),
         variant=variant,
-        category=_text(cells, "category", errors, number, max_length=80),
+        category=_category_path(
+            _text(cells, "category", errors, number, max_length=250), errors, number, "category"
+        ),
+        extra_categories=(
+            _extra_paths(cells, errors, number) if "extra_categories" in has else None
+        ),
         supplier=(
             _text(cells, "supplier", errors, number, max_length=120, required=False)
             if "supplier" in has
@@ -216,6 +226,82 @@ def _check_row(cells: dict, has: set, errors: list) -> Row:
         ),
         options=cells.get("_options"),
     )
+
+
+def _path(text: str) -> tuple:
+    return tuple(" ".join(part.split()) for part in text.split("/") if part.strip())
+
+
+def _category_path(text: str, errors, number, column) -> tuple:
+    parts = _path(text)
+    if len(parts) > MAX_CATEGORY_DEPTH:
+        errors.append(
+            _error(
+                number, column, "Categories go 3 levels deep at most, e.g. Breads/Loaves/Sourdough."
+            )
+        )
+    elif any(len(part) > 80 for part in parts):
+        errors.append(_error(number, column, "Each category name is 80 characters at most."))
+    elif any(";" in part for part in parts) and column == "category":
+        errors.append(
+            _error(number, column, "One category here; extra ones go in extra_categories.")
+        )
+    return parts
+
+
+def _extra_paths(cells, errors, number) -> list:
+    text = _text(cells, "extra_categories", errors, number, max_length=1000, required=False)
+    paths, seen = [], set()
+    for chunk in text.split(";"):
+        path = _category_path(chunk, errors, number, "extra_categories")
+        if path and _key(path) not in seen:
+            seen.add(_key(path))
+            paths.append(path)
+    return paths
+
+
+def _key(path: tuple) -> tuple:
+    return tuple(part.lower() for part in path)
+
+
+def _show(path: tuple) -> str:
+    return " / ".join(path)
+
+
+class _Tree:
+    """The wholesaler's categories by path, creating missing levels on commit."""
+
+    def __init__(self, tenant: Tenant):
+        self.tenant = tenant
+        self.by_key = {}
+        for category in Category.objects.for_tenant(tenant).select_related("parent__parent"):
+            names = [c.name for c in reversed(category.ancestors())] + [category.name]
+            self.by_key[_key(tuple(names))] = category
+
+    def missing(self, path: tuple) -> list:
+        """The levels of this path that don't exist yet, shown as paths."""
+        return [
+            _show(path[:i]) for i in range(1, len(path) + 1) if _key(path[:i]) not in self.by_key
+        ]
+
+    def note(self, path: tuple) -> None:
+        """Pretend the path exists (planning), so it's listed as new only once."""
+        for i in range(1, len(path) + 1):
+            self.by_key.setdefault(_key(path[:i]), None)
+
+    def get(self, path: tuple):
+        return self.by_key.get(_key(path))
+
+    def ensure(self, path: tuple) -> Category:
+        parent = None
+        for i in range(1, len(path) + 1):
+            category = self.by_key.get(_key(path[:i]))
+            if category is None:
+                category = self.by_key[_key(path[:i])] = Category.objects.create(
+                    tenant=self.tenant, name=path[i - 1], parent=parent
+                )
+            parent = category
+        return parent
 
 
 def _check_cutoff(cells, has, variant, errors, number):
@@ -260,7 +346,8 @@ def build_plan(tenant: Tenant, cells_list: list[dict]) -> tuple[Plan, list[Row]]
         for v in Variant.objects.for_tenant(tenant)
         .annotate(sku_lower=Lower("sku"))
         .filter(sku_lower__in=[k for k in seen if k])
-        .select_related("product__category", "product__supplier")
+        .select_related("product__category__parent__parent", "product__supplier")
+        .prefetch_related("product__extra_categories__parent__parent")
     }
     live_products = {
         p.name.lower(): p
@@ -290,7 +377,12 @@ def build_plan(tenant: Tenant, cells_list: list[dict]) -> tuple[Plan, list[Row]]
         for row in group[1:]:
             for label, a, b in (
                 ("product", first.product.lower(), row.product.lower()),
-                ("category", first.category.lower(), row.category.lower()),
+                ("category", _key(first.category), _key(row.category)),
+                (
+                    "extra_categories",
+                    sorted(map(_key, first.extra_categories or [])),
+                    sorted(map(_key, row.extra_categories or [])),
+                ),
                 ("supplier", (first.supplier or "").lower(), (row.supplier or "").lower()),
                 ("description", first.description or "", row.description or ""),
                 ("options", str(first.options), str(row.options)),
@@ -325,17 +417,18 @@ def build_plan(tenant: Tenant, cells_list: list[dict]) -> tuple[Plan, list[Row]]
 
 
 def _plan_changes(tenant, plan, groups):
-    categories = {c.name.lower() for c in Category.objects.for_tenant(tenant).only("name")}
+    tree = _Tree(tenant)
     suppliers = {s.name.lower() for s in Supplier.objects.for_tenant(tenant).only("name")}
     for group in groups.values():
         for row in group:
-            for name, known, created in (
-                (row.category, categories, plan.new_categories),
-                (row.supplier or "", suppliers, plan.new_suppliers),
-            ):
-                if name and name.lower() not in known:
-                    known.add(name.lower())
-                    created.append(name)
+            for path in [row.category, *(row.extra_categories or [])]:
+                if path:
+                    plan.new_categories.extend(tree.missing(path))
+                    tree.note(path)
+            name = row.supplier or ""
+            if name and name.lower() not in suppliers:
+                suppliers.add(name.lower())
+                plan.new_suppliers.append(name)
     for key, group in groups.items():
         if key[0] == "new":
             plan.new_products.append(group[0].product)
@@ -363,10 +456,19 @@ def _variant_changes(variant: Variant, data: dict) -> dict:
     return {k: v for k, v in data.items() if getattr(variant, k) != v}
 
 
+def _category_key(category: Category) -> tuple:
+    return _key(tuple([c.name for c in reversed(category.ancestors())] + [category.name]))
+
+
 def _product_changes(row: Row) -> bool:
     product = row.existing.product
-    if product.name != row.product or product.category.name.lower() != row.category.lower():
+    if product.name != row.product or _category_key(product.category) != _key(row.category):
         return True
+    if row.extra_categories is not None:
+        current = sorted(_category_key(c) for c in product.extra_categories.all())
+        wanted = sorted({_key(p) for p in row.extra_categories} - {_key(row.category)})
+        if current != wanted:
+            return True
     if row.supplier is not None:
         current = product.supplier.name.lower() if product.supplier else ""
         if current != row.supplier.lower():
@@ -404,16 +506,12 @@ def commit(request, tenant: Tenant, upload, *, source="vendoloop", include_inact
     if not plan.can_import:
         return plan.summary()
 
-    categories = {c.name.lower(): c for c in Category.objects.for_tenant(tenant)}
+    tree = _Tree(tenant)
     suppliers = {s.name.lower(): s for s in Supplier.objects.for_tenant(tenant)}
     by_id: dict[int, Product] = {}  # products already created/updated in this import
     by_name: dict[str, Product] = {}
     for row in rows:
-        category = categories.get(row.category.lower())
-        if category is None:
-            category = categories[row.category.lower()] = Category.objects.create(
-                tenant=tenant, name=row.category
-            )
+        category = tree.ensure(row.category)
         product_data = {"name": row.product, "category": category}
         if row.options is not None:
             product_data["options"] = row.options
@@ -448,6 +546,9 @@ def commit(request, tenant: Tenant, upload, *, source="vendoloop", include_inact
             for k, v in product_data.items():
                 setattr(product, k, v)
             product.save()
+        if row.extra_categories is not None and product.pk not in by_id:
+            extra = [tree.ensure(path) for path in row.extra_categories]
+            product.extra_categories.set([c for c in extra if c.pk != category.pk])
         by_id[product.pk] = by_name[row.product.lower()] = product
 
         if row.existing is None:

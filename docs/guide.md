@@ -31,8 +31,10 @@ they're printed in Terminal 1. Copy the link from there.
 3. You land on the **Dashboard**: orders for today and tomorrow, customers waiting for
    approval, open invitations, and plan usage (customers, products, price lists, admin users,
    pages) against your plan's limits.
-4. **Visit site** at the top of the sidebar opens your public site in a new tab, the way
-   visitors and cafés see it.
+4. **Visit site** at the top of the sidebar opens your product catalogue in a new tab, the
+   way customers see it: read-only, at base prices, with products for some customers only
+   tagged. **Homepage** in its top menu opens your public home page; **Back to admin** returns.
+   Customers' top menu has a **Homepage** link too.
 
 ## 2. Customers (Admin → Customers)
 
@@ -57,7 +59,12 @@ they're printed in Terminal 1. Copy the link from there.
 
 ## 3. Products (Admin → Products, Categories, Suppliers, Privacy groups)
 
-- **Categories**: order, show/hide, and an optional own order cutoff.
+- **Categories**: up to three levels (choose **Inside** to put Loaves inside Breads), order,
+  show/hide (hiding one hides everything inside it), and an optional own order cutoff, which
+  its subcategories use too. **Delete** works on empty categories only; **Delete empty
+  categories** clears out every unused one at once, e.g. after re-importing.
+- **Also show in** (on a product): other categories customers can find it in, e.g. Best
+  sellers or Gluten free.
 - **Suppliers**: who makes what (for production lists later). Never shown to customers.
 - **New product**: name, **description**, category, supplier, and at least one **size**
   (SKU, unit, pack size, base price ex GST, GST yes/no: you must choose; there's no default).

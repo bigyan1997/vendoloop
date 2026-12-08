@@ -107,7 +107,7 @@ What `/` shows (`accessFor(me)` in `shared/auth.jsx`):
 
 | Person | Page |
 |---|---|
-| Approved customer | **Ordering page** (`portal/CataloguePage.jsx`, panels in `OrderingPanels.jsx`, product views in `ProductViews.jsx`, helpers in `ordering.js`). Top to bottom: a dark **welcome band** ("Good afternoon, <business>", when the next delivery closes, what's already ordered for that day, a minimum-order bar); **Order again** (their usual products with last time's quantity, one tap to add, or "Add all"); **All products** with search and a **List / Cards** switch (list = quick order, one row per size; cards = with photos; regulars start in List, new customers in Cards, and the choice is remembered). Each size shows **their own price**, quantity deals and an "Order N days ahead" tag when it needs more notice than most. Big screens: categories down the left and a sticky **Your order** panel on the right (items, estimated subtotal ex GST, minimum bar, "Review order and choose day"); smaller screens: category chips and a bar at the bottom. Products without a photo show their initials. Totals here are estimates; the cart gets real prices from the server. Paused customers see prices but no Add buttons. Each order page also has **Order these again**, which puts its products back in the cart |
+| Approved customer | **Ordering page** (`portal/CataloguePage.jsx`, panels in `OrderingPanels.jsx`, product views in `ProductViews.jsx`, helpers in `ordering.js`). Top to bottom: a dark **welcome band** ("Good afternoon, <business>", when the next delivery closes, what's already ordered for that day, a minimum-order bar); **Order again** (their usual products with last time's quantity, one tap to add, or "Add all"); **All products** with search and a **List / Cards** switch (list = quick order, one row per size; cards = with photos; regulars start in List, new customers in Cards, and the choice is remembered). Each size shows **their own price**, quantity deals and an "Order N days ahead" tag when it needs more notice than most. **Categories** are a tree (`catalogueTree.js`): big screens have it down the left (a branch opens when chosen or with its arrow, with product counts); smaller screens have a **Categories** button opening the same tree, and chips for the next level down. Choosing one shows only its products and its subcategories' (`?category=<id>`, with a breadcrumb; Back works); Order again shows on All products only. Big screens also have a sticky **Your order** panel on the right (items, estimated subtotal ex GST, minimum bar, "Review order and choose day"); smaller screens a bar at the bottom. Products without a photo show their initials. Totals here are estimates; the cart gets real prices from the server. Paused customers see prices but no Add buttons. Each order page also has **Order these again**, which puts its products back in the cart |
 | Pending café | "Your account is waiting for approval" |
 | Rejected café | "Your application wasn't approved" |
 | Wholesaler owner/staff | Sent to `/admin` |
@@ -131,8 +131,11 @@ the catalogue API directly still gets 403.
 Charcoal sidebar with the wholesaler's logo and name (white-label: Vendoloop is only the small
 "Powered by" line), the page on the light canvas. On phones the sidebar folds into a top bar
 with a Menu button. **Visit site** at the top of the sidebar (top of the menu on phones) opens
-the wholesaler's public landing page (`/welcome`) in a new tab, so the admin stays open; the
-front page `/` would send a signed-in owner straight back to the admin. A **Website** section holds Landing page and Pages. Only screens that exist are in the menu (standing orders join when they're
+`/preview` in a new tab (the admin stays open): the customer catalogue (`CataloguePage
+preview`) for staff only, read-only, base prices, from `GET catalog/browse/preview`. Its top
+menu has Homepage (`/welcome`) and Products; customers' menu starts with Homepage too. The
+landing page's menu starts with **Products** (staff: `/preview`; customers: `/`; visitors:
+`/login`); staff's orange button is Back to admin. A **Website** section holds Landing page and Pages. Only screens that exist are in the menu (standing orders join when they're
 built).
 
 **Two-factor first.** If the person hasn't turned it on, `/admin` shows the setup instead
@@ -151,7 +154,7 @@ shown once). The API refuses admin calls without it anyway.
 | `/admin/products` | Products (in catalogue / archived), category and "who sees it" filters, search by name or SKU, **Import** from Excel or CSV, and **CSV export in the import format** (edit in Excel, import back) |
 | `/admin/products/new` | A product and its sizes, saved together. GST must be chosen for every size (no default) |
 | `/admin/products/<id>` | Edit details; sizes table with SKU, pack, base price, GST and the cutoff that applies (and where it comes from); add, edit, archive and restore sizes; **Options** (up to 3, choices typed with commas); archive or restore the product |
-| `/admin/categories` | Categories with position, show/hide and an optional own cutoff |
+| `/admin/categories` | The category tree (up to 3 levels, indented), with Inside (parent), position, show/hide, an optional own cutoff, Delete (empty only) and Delete empty categories |
 | `/admin/suppliers` | Suppliers with contact details, in use or not |
 | `/admin/team` | Members (owner can remove anyone but themselves), open invitations (send again / cancel), **Invite staff** (owner) |
 | `/admin/pages` | Their own pages: status, where each is shown, **View** (published pages, new tab), up/down to change the menu order, plan usage ("3 of 10 pages"), **New page** (hidden at the limit, with a note) |

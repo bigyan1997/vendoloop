@@ -38,6 +38,7 @@ export default function PortalApp() {
       <Route path="/orders" element={<CustomerOnly page={<OrdersPage />} />} />
       <Route path="/orders/:number" element={<CustomerOnly page={<OrderPage />} />} />
       <Route path="/regular-orders" element={<CustomerOnly page={<RegularOrdersPage />} />} />
+      <Route path="/preview" element={<StaffPreview />} />
       <Route path="/admin/*" element={<AdminOnly />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
@@ -62,6 +63,14 @@ function CustomerOnly({ page }) {
   const access = accessFor(me)
   if (access !== 'cafe' && access !== 'viewAs') return <Navigate to="/" replace />
   return page
+}
+
+// "Visit site" from the admin: the team sees the catalogue as customers do, read-only.
+function StaffPreview() {
+  const { status, me } = useAuth()
+  if (status !== 'signedIn') return <Navigate to="/login" replace />
+  if (accessFor(me) !== 'admin') return <Navigate to="/" replace />
+  return <CataloguePage preview />
 }
 
 // The wholesaler's team only. Everyone else goes back to their own home page.

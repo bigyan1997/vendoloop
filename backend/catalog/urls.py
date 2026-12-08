@@ -7,6 +7,7 @@ urlpatterns = [
     path("suppliers/<int:pk>", views.supplier_detail_view, name="supplier-detail"),
     path("categories", views.category_list_view, name="category-list"),
     path("categories/<int:pk>", views.category_detail_view, name="category-detail"),
+    path("categories/delete-empty", views.category_delete_empty_view, name="category-delete-empty"),
     path("products", views.product_list_view, name="product-list"),
     path("products/<int:pk>", views.product_detail_view, name="product-detail"),
     path("products/<int:pk>/image", views.product_image_view, name="product-image"),
@@ -23,4 +24,5 @@ urlpatterns = [
     path("import/preview", views.import_preview_view, name="import-preview"),
     path("import/commit", views.import_commit_view, name="import-commit"),
     path("browse", views.browse_view, name="browse"),
+    path("browse/preview", views.browse_preview_view, name="browse-preview"),
 ]

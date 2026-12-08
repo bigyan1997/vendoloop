@@ -9,8 +9,9 @@ How B2B Wave columns become ours (agreed 08/12/2026):
 - The first price column (between product_desc and product_tax, e.g. "Wholesale Price
   list") is the base price. Other price columns are ignored: set price lists up here.
 - product_tax: "Taxable" -> GST applies, "Non Taxable" -> GST-free.
-- category_path "Cookies & Biscuits/Biscuits" -> one category "Cookies & Biscuits – Biscuits".
-  extra_categories are ignored (a product has one category here).
+- category_path "Breads/Loaves/Sourdough" -> the same category tree (up to 3 levels; missing
+  levels are created). extra_categories ("Best Sellers;Dietary Requirements/Vegan") -> the
+  other categories the product also shows in.
 - The size comes from the name: "... - Box of 12" -> variant "Box of 12", unit box, pack 12.
   Otherwise "Each".
 - product_desc (HTML) -> plain text, shortened to 2,000 characters if needed.
@@ -176,6 +177,7 @@ def _convert(cells: dict, price_column: str, active: bool, notes: Notes) -> dict
         "price_ex_gst": cells.get(price_column, ""),
         "gst": _gst(cells.get("product_tax", "")),
         "category": _category(cells.get("category_path", "")),
+        "extra_categories": cells.get("extra_categories", ""),
         "description": _description(cells.get("product_desc", ""), notes),
         "active": "yes" if active and not private else "no",
         "_options": _options(cells, name, notes),
@@ -201,8 +203,7 @@ def _gst(value: str) -> str:
 
 
 def _category(path: str) -> str:
-    parts = [" ".join(p.split()) for p in path.split("/") if p.strip()]
-    return " – ".join(parts) or "Uncategorised"
+    return path if any(p.strip() for p in path.split("/")) else "Uncategorised"
 
 
 def _description(value: str, notes: Notes) -> str:

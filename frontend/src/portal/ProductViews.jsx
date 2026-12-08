@@ -188,7 +188,10 @@ function ProductTitle({ product }) {
   const [open, setOpen] = useState(false)
   return (
     <div>
-      <h3 className="text-base leading-snug tracking-[-0.01em]">{product.name}</h3>
+      <h3 className="text-base leading-snug tracking-[-0.01em]">
+        {product.name}
+        {product.only_some_customers && <span className="ml-2 inline-block rounded-full bg-tint px-2.5 py-0.5 align-middle text-xs font-bold text-primary">Only some customers</span>}
+      </h3>
       {product.description && <p className="mt-0.5 line-clamp-1 text-sm text-muted">{product.description}</p>}
       {hasMoreDetails(product) && (
         <>

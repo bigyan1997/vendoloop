@@ -92,12 +92,12 @@ function Brand() {
   )
 }
 
-// Opens the wholesaler's public site in a new tab, so the admin stays open. /welcome is the
-// landing page for everyone (the front page sends signed-in staff back to the admin).
+// Opens the site in a new tab, so the admin stays open: the catalogue as customers see it
+// (/preview, read-only, base prices). Its top menu links to the home page (/welcome).
 function VisitSite() {
   return (
     <a
-      href="/welcome"
+      href="/preview"
       target="_blank"
       rel="noopener noreferrer"
       className="mb-6 flex min-h-11 items-center justify-between gap-2 rounded-[10px] border border-white/20 px-3 text-sm font-bold text-white transition-colors hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-flame"

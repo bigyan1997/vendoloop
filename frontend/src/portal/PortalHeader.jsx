@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink } from 'react-router'
+import { Link, NavLink } from 'react-router'
 import { apiPost, setViewAs } from '../shared/api'
 import { useAuth } from '../shared/auth'
 import Button from '../shared/components/Button'
@@ -7,13 +7,15 @@ import TenantMark from '../shared/components/TenantMark'
 import { useTenant } from '../shared/tenant'
 import { useCart } from './cart'
 
-// `wide` lines the header up with wide pages (the catalogue).
-export default function PortalHeader({ wide = false }) {
+// `wide` lines the header up with wide pages (the catalogue). `preview`: the wholesaler's
+// team looking at the catalogue (no customer, nothing to order).
+export default function PortalHeader({ wide = false, preview = false }) {
   const width = wide ? 'max-w-[1360px]' : 'max-w-6xl'
   const { tenant } = useTenant()
   const { me, signOut } = useAuth()
   const viewing = me.viewing_as
   const customer = viewing ? viewing.customer : me.membership.customer
+  if (preview) return <PreviewHeader width={width} tenant={tenant} />
   return (
     <>
     {viewing && <ViewAsBanner viewing={viewing} width={width} />}
@@ -43,30 +45,69 @@ export default function PortalHeader({ wide = false }) {
   )
 }
 
+const navLink = ({ isActive }) =>
+  `inline-flex min-h-11 items-center gap-2 whitespace-nowrap border-b-2 px-1 text-[15px] font-bold ${isActive ? 'border-primary text-ink' : 'border-transparent text-muted hover:text-ink'}`
+
+// The wholesaler's public home page (the landing page), first in every top menu.
+function HomepageLink() {
+  return (
+    <li>
+      <NavLink to="/welcome" className={navLink}>
+        Homepage
+      </NavLink>
+    </li>
+  )
+}
+
+function PreviewHeader({ width, tenant }) {
+  return (
+    <header className="border-b border-line bg-white">
+      <div className={`mx-auto flex ${width} items-center justify-between gap-4 px-4 py-3 sm:px-6`}>
+        <div className="flex min-w-0 items-center gap-3">
+          <TenantMark tenant={tenant} />
+          <p className="truncate text-base font-extrabold tracking-[-0.02em] text-ink">{tenant.name}</p>
+        </div>
+        <Link to="/admin" className="inline-flex min-h-11 shrink-0 items-center rounded-[10px] border border-line px-4 font-bold text-ink hover:border-ink/40">
+          Back to admin
+        </Link>
+      </div>
+      <nav aria-label="Site" className={`mx-auto ${width} px-4 sm:px-6`}>
+        <ul className="-mb-px flex gap-6 overflow-x-auto">
+          <HomepageLink />
+          <li>
+            <NavLink to="/preview" className={navLink}>
+              Products
+            </NavLink>
+          </li>
+        </ul>
+      </nav>
+    </header>
+  )
+}
+
 function CustomerNav({ width }) {
   const cart = useCart()
-  const link = ({ isActive }) =>
-    `inline-flex min-h-11 items-center gap-2 border-b-2 px-1 text-[15px] font-bold ${isActive ? 'border-primary text-ink' : 'border-transparent text-muted hover:text-ink'}`
   return (
     <nav aria-label="Ordering" className={`mx-auto ${width} px-4 sm:px-6`}>
       <ul className="-mb-px flex gap-6 overflow-x-auto">
+        <HomepageLink />
         <li>
-          <NavLink to="/" end className={link}>
+          <NavLink to="/" end className={navLink}>
             Products
           </NavLink>
         </li>
         <li>
-          <NavLink to="/orders" className={link}>
+          <NavLink to="/orders" className={navLink}>
             My orders
           </NavLink>
         </li>
         <li>
-          <NavLink to="/regular-orders" className={link}>
+          <NavLink to="/regular-orders" className={navLink}>
             Regular orders
           </NavLink>
         </li>
         <li>
-          <NavLink to="/cart" className={link} aria-label={`Cart, ${cart?.count || 0} ${cart?.count === 1 ? 'product' : 'products'}`}>
+          <NavLink to="/cart" className={navLink} aria-label={`Cart, ${cart?.count || 0} ${cart?.count === 1 ? 'product' : 'products'}`}>
             Cart
             {cart?.count > 0 && (
               <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-extrabold text-white">

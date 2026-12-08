@@ -4,6 +4,7 @@ import { apiPost } from '../../shared/api'
 import Button from '../../shared/components/Button'
 import CsvImportDialog from '../../shared/components/CsvImportDialog'
 import { Badge, Card, ConfirmDialog, Dialog, EmptyState, Loading, PageHeader, SearchInput, SelectField, Toggle } from '../../shared/components/ui'
+import { branchIds, categoryOptions, inTreeOrder } from '../../shared/categories'
 import { datedName, downloadCsv } from '../../shared/csv'
 import { countLine, money, plural } from '../../shared/format'
 import useApi from '../../shared/useApi'
@@ -101,7 +102,7 @@ export default function ProductsPage() {
 
   const names = useMemo(
     () => ({
-      category: Object.fromEntries((categories.data || []).map((c) => [c.id, c.name])),
+      category: Object.fromEntries(inTreeOrder(categories.data).map((c) => [c.id, c.path])),
       supplier: Object.fromEntries((suppliers.data || []).map((s) => [s.id, s.name])),
     }),
     [categories.data, suppliers.data],
@@ -109,16 +110,17 @@ export default function ProductsPage() {
 
   const shown = useMemo(() => {
     const term = search.trim().toLowerCase()
+    const branch = category ? branchIds(categories.data, category) : null // with subcategories
     return (products.data || []).filter(
       (p) =>
-        (!category || String(p.category) === category) &&
+        (!branch || branch.has(p.category)) &&
         (!visibility ||
           (visibility === 'showing' && p.is_active) ||
           (visibility === 'hidden' && !p.is_active) ||
           (visibility === 'restricted' && p.privacy_groups.length > 0)) &&
         (!term || p.name.toLowerCase().includes(term) || p.variants.some((v) => v.sku.toLowerCase().includes(term))),
     )
-  }, [products.data, search, category, visibility])
+  }, [products.data, categories.data, search, category, visibility])
 
   // Same columns as the import template, so the file can be edited and imported back.
   function exportShown() {
@@ -132,6 +134,7 @@ export default function ProductsPage() {
       { label: 'gst', value: ({ v }) => (v.gst_applicable ? 'yes' : 'no') },
       { label: 'category', value: ({ p }) => names.category[p.category] },
       { label: 'pack_size', value: ({ v }) => Number(v.pack_size) },
+      { label: 'extra_categories', value: ({ p }) => (p.extra_categories || []).map((id) => names.category[id]).filter(Boolean).join('; ') },
       { label: 'supplier', value: ({ p }) => (p.supplier ? names.supplier[p.supplier] : '') },
       { label: 'description', value: ({ p }) => p.description },
       { label: 'active', value: ({ v }) => (v.is_active ? 'yes' : 'no') },
@@ -181,7 +184,7 @@ export default function ProductsPage() {
             className="sm:w-56"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            options={[{ value: '', label: 'All categories' }, ...(categories.data || []).map((c) => ({ value: String(c.id), label: c.name }))]}
+            options={[{ value: '', label: 'All categories' }, ...categoryOptions(categories.data)]}
           />
           <SelectField
             label="Who sees it"

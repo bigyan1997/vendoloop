@@ -16,12 +16,18 @@ All inherit `TenantModel`, so every row belongs to one wholesaler.
 Production lists (phase 2) are sent to suppliers. Never shown to cafés.
 
 ### `Category`
-`name` (unique per wholesaler), `sort_order`, `is_active`, and an optional cutoff
-(`cutoff_days_before` + `cutoff_time`, both or neither). One level only. Switching a category
-off hides all its products from cafés.
+`name` (unique among its siblings, so "Quiches" can sit under two parents; no `/` or `;`,
+which separate categories in imports), `parent` (empty = top level), `sort_order`,
+`is_active`, and an optional cutoff (`cutoff_days_before` + `cutoff_time`, both or neither).
+**Up to 3 levels**, e.g. Breads > Loaves > Sourdough (`MAX_CATEGORY_DEPTH`); no loops.
+`path` = "Breads / Loaves / Sourdough". Switching a category off hides its products and
+everything under it. Only an **empty** category (no products, archived included, and no
+subcategories) can be deleted.
 
 ### `Product`
-`name`, `description_rich` + `description` (below), `category` (required), `supplier` (optional), `image_url` (Cloudinary
+`name`, `description_rich` + `description` (below), `category` (required, the main one: cutoffs
+and the admin list use it), `extra_categories` (optional, where else it shows, e.g. Dietary >
+Vegan), `supplier` (optional), `image_url` (Cloudinary
 only), `is_active` (off = hidden from cafés for now), `archived_at` (archived = removed; doesn't
 count toward the plan). Two live products can't share a name (ignoring case), because names
 link CSV rows to products. `privacy_groups`: empty = every customer sees it (see below).
@@ -78,7 +84,7 @@ GST flag present. So the rules hold even if a bug skips the service layer.
 `selectors.cutoff_rule(variant)` returns the first that is set:
 
 1. the variant's own cutoff
-2. its category's cutoff
+2. its category's cutoff, else the nearest parent category's
 3. the wholesaler's default (`Tenant.default_cutoff_*`, 1 day before at 14:00 unless changed)
 
 `selectors.lock_at(variant, delivery_date)` = (delivery date − days before) at the cutoff time,
@@ -113,8 +119,9 @@ wholesaler is refused as "doesn't exist".
 |---|---|---|---|
 | GET, POST | `suppliers` | Admin | |
 | GET, PATCH | `suppliers/<id>` | Admin | |
-| GET, POST | `categories` | Admin | |
-| GET, PATCH | `categories/<id>` | Admin | |
+| GET, POST | `categories` | Admin | Each with `parent` and `path`. Errors: `duplicate_name`, `bad_category_parent` (4 levels, or inside itself) |
+| GET, PATCH, DELETE | `categories/<id>` | Admin | DELETE only an empty one (`category_in_use` otherwise) |
+| POST | `categories/delete-empty` | Admin | Deletes every empty category, e.g. after re-importing: `{deleted: n}` |
 | GET | `products` | Admin | `?archived=1`, `?category=<id>`, `?q=<name or SKU>` |
 | POST | `products` | Admin | Product plus at least one variant (example below) |
 | GET, PATCH | `products/<id>` | Admin | |
@@ -129,7 +136,8 @@ wholesaler is refused as "doesn't exist".
 | GET, POST | `privacy-groups` | Admin | `{name}`. Each comes back with `product_count` and `customer_ids` |
 | PATCH, DELETE | `privacy-groups/<id>` | Admin | Rename; delete only when no product uses it |
 | GET, PUT | `customers/<id>/privacy-groups` | Admin | `{"privacy_groups": [1, 4]}`: which groups one customer is in |
-| GET | `browse` | Approved café | Categories → products → variants, each variant with the customer's `price`, `breaks`, and `notice_days` / `closes_at` (how many days before delivery it closes, and at what time). Pending/rejected: 403 |
+| GET | `browse/preview` | Owner, staff | The same, for the team's "Visit site" preview: every product any customer could see (`only_some_customers` flags privacy-group products), at **base** prices |
+| GET | `browse` | Approved café | Categories in tree order (each with `parent`; parents without products of their own included when something under them has some) → products (a product appears under its main and extra categories) → variants, each variant with the customer's `price`, `breaks`, and `notice_days` / `closes_at` (how many days before delivery it closes, and at what time). Pending/rejected: 403 |
 
 Create a product:
 
@@ -161,8 +169,9 @@ One row per variant. Rows with the same product name become one product.
 | `unit` | yes | each | One of the units above |
 | `price_ex_gst` | yes | 6.50 | `$` and `,` are fine; max 2 decimals |
 | `gst` | yes | no | yes/no, y/n, true/false, 1/0 |
-| `category` | yes | Bread | Created if new |
+| `category` | yes | Breads/Loaves | A path, up to 3 levels; missing levels are created |
 | `pack_size` | no | 6 | Blank = 1 |
+| `extra_categories` | no | Best sellers;Dietary/Vegan | Other categories it shows in, separated by `;`. Blank = none |
 | `supplier` | no | Sonoma Bakery | Created if new; blank = no supplier |
 | `description` | no | | Plain text. Replaces the formatted description **only if the words changed**, so importing an unchanged export keeps bold, lists and links |
 | `active` | no | yes | Blank = yes |
@@ -193,7 +202,8 @@ preview, every check, the plan limit and the all-or-nothing save are exactly the
 | `product_sku`, `product_name` | SKU, product name |
 | First price column (between `product_desc` and `product_tax`) | Base price. Other price lists are ignored |
 | `product_tax` | Taxable = GST, Non Taxable = GST-free |
-| `category_path` `A/B` | One category `A – B` (our categories are one level) |
+| `category_path` `A/B/C` | The same category tree (missing levels created) |
+| `extra_categories` `A/B;C` | The product's extra categories |
 | Name ending "Box of 12" (box, pack, tray, bag, case, crate, carton, tub, bucket) | Variant "Box of 12", unit box, pack 12. Otherwise "Each" |
 | `product_desc` (HTML) | Plain text, max 2,000 characters |
 | `available_options` + `option_values_…` | Product options ("Select Loaf Cut Size" → "Loaf Cut Size") |

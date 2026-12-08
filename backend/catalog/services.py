@@ -12,7 +12,7 @@ from common.richtext import clean, doc_from_text, plain_text
 from tenants.entitlements import require_within_limit
 from tenants.models import Tenant
 
-from .models import Category, PrivacyGroup, Product, Supplier, Variant
+from .models import MAX_CATEGORY_DEPTH, Category, PrivacyGroup, Product, Supplier, Variant
 from .selectors import live_product_count
 from .validators import PRODUCT_DESCRIPTION
 
@@ -27,6 +27,16 @@ class DuplicateSku(DomainError):
     default_message = "That SKU is already used by another product."
 
 
+class BadCategoryParent(DomainError):
+    code = "bad_category_parent"
+    default_message = "That parent category can't be used."
+
+
+class CategoryInUse(DomainError):
+    code = "category_in_use"
+    default_message = "Only an empty category can be deleted."
+
+
 class NotArchived(DomainError):
     code = "not_archived"
     default_message = "This isn't archived."
@@ -35,7 +45,7 @@ class NotArchived(DomainError):
 # Which unique constraint failed -> the message to show. Backstop for two saves at once.
 _CONSTRAINT_ERRORS = {
     "supplier_name_unique": DuplicateName("A supplier with that name already exists."),
-    "category_name_unique": DuplicateName("A category with that name already exists."),
+    "category_name_unique": DuplicateName("That category already has one with this name."),
     "product_name_unique_live": DuplicateName("A product with that name already exists."),
     "variant_sku_unique": DuplicateSku(),
 }
@@ -116,17 +126,91 @@ def update_supplier(request, supplier: Supplier, data: dict) -> Supplier:
     return _apply(request, supplier, data, "catalog.supplier.updated")
 
 
+def _height(category: Category) -> int:
+    """Levels from this category down to its deepest subcategory (1 = no subcategories)."""
+    children = list(Category.objects.for_tenant(category.tenant).filter(parent=category))
+    return 1 + max((_height(c) for c in children), default=0)
+
+
+def _check_parent(tenant: Tenant, parent: Category | None, category: Category | None = None):
+    """Same wholesaler, no loops, and never more than MAX_CATEGORY_DEPTH levels."""
+    if parent is None:
+        return
+    _check_same_tenant(tenant, [parent])
+    above = [parent, *parent.ancestors()]
+    if category is not None and any(c.pk == category.pk for c in above):
+        raise BadCategoryParent("A category can't go inside itself or one of its subcategories.")
+    height = _height(category) if category is not None and category.pk else 1
+    if len(above) + height > MAX_CATEGORY_DEPTH:
+        raise BadCategoryParent(
+            f"Categories go {MAX_CATEGORY_DEPTH} levels deep at most, e.g. Breads > Loaves > "
+            "Sourdough."
+        )
+
+
+def _check_category_name_free(tenant, name: str, parent, exclude=None):
+    taken = Category.objects.for_tenant(tenant).filter(name__iexact=name, parent=parent)
+    if exclude is not None:
+        taken = taken.exclude(pk=exclude.pk)
+    if taken.exists():
+        where = f"in {parent.name}" if parent else "at the top level"
+        raise DuplicateName(f"There's already a category called “{name}” {where}.")
+
+
 def create_category(request, tenant: Tenant, data: dict) -> Category:
-    _check_name_free(Category, tenant, data["name"], label="category")
+    parent = data.get("parent")
+    _check_parent(tenant, parent)
+    _check_category_name_free(tenant, data["name"], parent)
     return _create(request, Category, tenant, data, "catalog.category.created")
 
 
 def update_category(request, category: Category, data: dict) -> Category:
-    if "name" in data:
-        _check_name_free(
-            Category, category.tenant, data["name"], exclude=category, label="category"
-        )
+    parent = data.get("parent", category.parent)
+    if "parent" in data:
+        _check_parent(category.tenant, parent, category)
+    if "name" in data or "parent" in data:
+        name = data.get("name", category.name)
+        _check_category_name_free(category.tenant, name, parent, exclude=category)
     return _apply(request, category, data, "catalog.category.updated")
+
+
+@transaction.atomic
+def delete_category(request, category: Category) -> None:
+    """Only an empty one: no subcategories and no products, archived ones included (old
+    orders still point at them). Tidies up after moving products, e.g. re-importing."""
+    if category.children.exists() or category.products.exists() or category.extra_products.exists():
+        raise CategoryInUse(
+            "Only an empty category can be deleted: move its products and subcategories "
+            "first, or switch it off to hide it."
+        )
+    audit.record(
+        "catalog.category.deleted", tenant=category.tenant, actor=request.user,
+        target=category, request=request, name=category.path,
+    )  # fmt: skip
+    category.delete()
+
+
+@transaction.atomic
+def delete_empty_categories(request, tenant: Tenant) -> int:
+    """Every category with no products (archived included) and nothing under it, e.g. the
+    old ones left behind after re-importing into a category tree. Returns how many."""
+    deleted = []
+    while True:  # deleting subcategories can leave their parent empty
+        empty = list(
+            Category.objects.for_tenant(tenant)
+            .filter(children__isnull=True, products__isnull=True, extra_products__isnull=True)
+            .select_related("parent__parent")
+        )
+        if not empty:
+            break
+        deleted += [c.path for c in empty]
+        Category.objects.filter(pk__in=[c.pk for c in empty]).delete()
+    if deleted:
+        audit.record(
+            "catalog.category.deleted", tenant=tenant, actor=request.user, request=request,
+            names=deleted[:500], count=len(deleted),
+        )  # fmt: skip
+    return len(deleted)
 
 
 # --- Products -------------------------------------------------------------------------------
@@ -173,6 +257,7 @@ def create_product(request, tenant: Tenant, data: dict, variants: list[dict]) ->
     require_within_limit(tenant, "products", live_product_count(tenant) + 1)
     data = dict(data)
     groups = data.pop("privacy_groups", [])
+    extra = data.pop("extra_categories", [])
     _check_product_name_free(tenant, data["name"])
     _check_skus_free(tenant, [v["sku"] for v in variants])
     with _friendly_integrity_errors():
@@ -181,6 +266,7 @@ def create_product(request, tenant: Tenant, data: dict, variants: list[dict]) ->
             Variant.objects.create(tenant=tenant, product=product, **variant)
     _check_same_tenant(tenant, groups)
     product.privacy_groups.set(groups)
+    _set_extra_categories(product, extra)
     audit.record(
         "catalog.product.created",
         tenant=tenant,
@@ -196,12 +282,29 @@ def create_product(request, tenant: Tenant, data: dict, variants: list[dict]) ->
 def update_product(request, product: Product, data: dict) -> Product:
     data = dict(data)
     groups = data.pop("privacy_groups", None)
+    extra = data.pop("extra_categories", None)
     if "name" in data and product.archived_at is None:
         _check_product_name_free(product.tenant, data["name"], exclude=product)
     product = _apply(request, product, data, "catalog.product.updated")
     if groups is not None:
         set_product_privacy_groups(request, product, groups)
+    if extra is not None or "category" in data:
+        before = _ids(product.extra_categories.all())
+        _set_extra_categories(product, product.extra_categories.all() if extra is None else extra)
+        after = _ids(product.extra_categories.all())
+        if before != after:
+            audit.record(
+                "catalog.product.updated", tenant=product.tenant, actor=request.user,
+                target=product, request=request, changes={"extra_categories": [before, after]},
+            )  # fmt: skip
     return product
+
+
+def _set_extra_categories(product: Product, categories) -> None:
+    """Where else the product shows. Its main category isn't repeated here."""
+    categories = [c for c in categories if c.pk != product.category_id]
+    _check_same_tenant(product.tenant, categories)
+    product.extra_categories.set(categories)
 
 
 # --- Privacy groups (who can see which products) --------------------------------------------

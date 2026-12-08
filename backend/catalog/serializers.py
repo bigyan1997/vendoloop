@@ -41,9 +41,18 @@ class SupplierSerializer(serializers.ModelSerializer):
 
 
 class CategorySerializer(CutoffPairMixin, serializers.ModelSerializer):
+    parent = TenantRelatedField(Category, allow_null=True, required=False)
+    path = serializers.CharField(read_only=True)  # "Breads / Loaves"
+
     class Meta:
         model = Category
-        fields = ["id", "name", "sort_order", "is_active", "cutoff_days_before", "cutoff_time"]
+        fields = [
+            "id", "name", "parent", "path", "sort_order", "is_active", "cutoff_days_before",
+            "cutoff_time",
+        ]  # fmt: skip
+
+    def validate_name(self, value):
+        return " ".join(value.split())
 
 
 class VariantSerializer(CutoffPairMixin, serializers.ModelSerializer):
@@ -86,6 +95,7 @@ class ProductSerializer(serializers.ModelSerializer):
     category = TenantRelatedField(Category)
     supplier = TenantRelatedField(Supplier, allow_null=True, required=False)
     privacy_groups = TenantRelatedField(PrivacyGroup, many=True, required=False)
+    extra_categories = TenantRelatedField(Category, many=True, required=False)
     variants = VariantSerializer(many=True, read_only=True)
     photo_url = serializers.CharField(read_only=True)
     # Declared so the strict check runs here, with the plain copy made from it in validate().
@@ -99,6 +109,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "description",
             "description_rich",
             "category",
+            "extra_categories",
             "supplier",
             "image_url",
             "photo_url",
@@ -222,9 +233,27 @@ class BrowseProductSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+class PreviewProductSerializer(BrowseProductSerializer):
+    only_some_customers = serializers.SerializerMethodField()
+
+    class Meta(BrowseProductSerializer.Meta):
+        fields = [*BrowseProductSerializer.Meta.fields, "only_some_customers"]
+
+    def get_only_some_customers(self, product) -> bool:
+        return bool(product.privacy_groups.all())
+
+
+class PreviewCategorySerializer(serializers.ModelSerializer):
+    products = PreviewProductSerializer(source="orderable", many=True)
+
+    class Meta:
+        model = Category
+        fields = ["id", "name", "parent", "products"]
+
+
 class BrowseCategorySerializer(serializers.ModelSerializer):
     products = BrowseProductSerializer(source="orderable", many=True)
 
     class Meta:
         model = Category
-        fields = ["id", "name", "products"]
+        fields = ["id", "name", "parent", "products"]

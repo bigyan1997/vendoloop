@@ -18,7 +18,7 @@ from accounts.selectors import customers_for_admin
 from accounts.throttling import ApplyUserThrottle
 from accounts.view_as import acting_customer
 from common import csv_files
-from pricing.selectors import prices_for
+from pricing.selectors import base_prices, prices_for
 
 from . import importer, selectors, services
 from .serializers import (
@@ -26,6 +26,7 @@ from .serializers import (
     CategorySerializer,
     CustomerPrivacySerializer,
     NewProductSerializer,
+    PreviewCategorySerializer,
     PrivacyGroupSerializer,
     ProductSerializer,
     SupplierSerializer,
@@ -99,14 +100,24 @@ def category_list_view(request):
     return Response(CategorySerializer(categories, many=True).data)
 
 
-@api_view(["GET", "PATCH"])
+@api_view(["GET", "PATCH", "DELETE"])
 @permission_classes(ADMIN)
 def category_detail_view(request, pk):
     category = get_object_or_404(selectors.categories_for_admin(request.tenant), pk=pk)
+    if request.method == "DELETE":
+        services.delete_category(request, category)
+        return Response(status=status.HTTP_204_NO_CONTENT)
     if request.method == "PATCH":
         data = _validated(CategorySerializer, request, category)
         category = services.update_category(request, category, data)
     return _out(CategorySerializer, request, category)
+
+
+@api_view(["POST"])
+@permission_classes(ADMIN)
+def category_delete_empty_view(request):
+    """Tidy up: delete every category with no products and no subcategories."""
+    return Response({"deleted": services.delete_empty_categories(request, request.tenant)})
 
 
 # --- Products and variants ------------------------------------------------------------------
@@ -338,3 +349,13 @@ def browse_view(request):
     variants = [v for c in categories for p in c.orderable for v in p.orderable]
     context = {"prices": prices_for(customer, variants)}
     return Response(BrowseCategorySerializer(categories, many=True, context=context).data)
+
+
+@api_view(["GET"])
+@permission_classes(ADMIN)
+def browse_preview_view(request):
+    """The catalogue as customers see it, for the wholesaler's team: read-only, base prices."""
+    categories = list(selectors.browse_preview(request.tenant))
+    variants = [v for c in categories for p in c.orderable for v in p.orderable]
+    context = {"prices": base_prices(variants)}
+    return Response(PreviewCategorySerializer(categories, many=True, context=context).data)

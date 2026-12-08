@@ -84,6 +84,15 @@ def group_price(base_price: Decimal, discount_percent: Decimal) -> Decimal:
     return to_money(base_price * (HUNDRED - discount_percent) / HUNDRED)
 
 
+def base_prices(variants) -> dict[int, Price]:
+    """{variant id: Price} at the base price: what the team's catalogue preview shows."""
+    return {
+        v.pk: Price(unit_price=v.base_price, source=Source.BASE, label="Base price",
+                    base_price=v.base_price)
+        for v in variants
+    }  # fmt: skip
+
+
 def prices_for(customer, variants, qty: int = 1) -> dict[int, Price]:
     """{variant id: Price} for this café, all at the same quantity."""
     if qty < 1:

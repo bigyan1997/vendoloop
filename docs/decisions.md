@@ -4,6 +4,17 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 08/12/2026
 
+**Categories become a tree, plus extra categories** (replaces "categories are one level",
+06/12/2026). Up to 3 levels (Breads > Loaves > Sourdough), like B2B Wave, and a product can
+also show in other categories (Best sellers, Dietary > Vegan) besides its main one. Names are
+unique among siblings only. Cutoffs fall back variant → category → parent categories →
+default. A hidden category hides everything under it; a product's visibility follows its
+main category. Customers choose a category in a tree (sidebar, or a Categories button on
+phones) and see only its products and its subcategories' (`?category=<id>`). Only empty
+categories can be deleted. The B2B Wave import keeps their tree and extra categories (it
+used to combine paths into "A – B"). *Why:* wholesalers moving from B2B Wave have hundreds of
+products in nested categories; a flat list of 150 categories is unusable.
+
 **Importing B2B Wave exports.** Products → Import takes B2B Wave's own export as it is, so a
 wholesaler moving over doesn't have to rearrange 40+ columns. Agreed: two-level categories
 become one ("Cookies & Biscuits – Biscuits"); only the first price column is used (other

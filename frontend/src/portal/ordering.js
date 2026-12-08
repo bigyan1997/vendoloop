@@ -2,12 +2,13 @@
 // page (quantity breaks included); the cart asks the server (orders/quote) for the real
 // prices and checks everything again when the order is placed.
 
-// { variantId: { product, variant, category } } from the browse data.
+// { variantId: { product, variant, category } } from the browse data. A product listed in
+// several categories (extra categories) keeps the first one.
 export function variantIndex(categories) {
   const index = {}
   for (const category of categories) {
     for (const product of category.products) {
-      for (const variant of product.variants) index[variant.id] = { product, variant, category }
+      for (const variant of product.variants) index[variant.id] ??= { product, variant, category }
     }
   }
   return index
@@ -87,7 +88,7 @@ export function nextDelivery(dates, now = Date.now()) {
 // The notice most products need. Products that need more get a tag, so it stands out.
 export function usualNotice(categories) {
   const counts = {}
-  for (const c of categories) for (const p of c.products) for (const v of p.variants) counts[v.notice_days] = (counts[v.notice_days] || 0) + 1
+  for (const { variant: v } of Object.values(variantIndex(categories))) counts[v.notice_days] = (counts[v.notice_days] || 0) + 1
   const [best] = Object.entries(counts).sort((a, b) => b[1] - a[1])
   return best ? Number(best[0]) : 0
 }

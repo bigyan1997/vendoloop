@@ -5,6 +5,7 @@ import Alert from '../../shared/components/Alert'
 import Button from '../../shared/components/Button'
 import Field from '../../shared/components/Field'
 import { Badge, Card, CheckboxField, ConfirmDialog, Dialog, Loading, PageHeader, Section, SelectField } from '../../shared/components/ui'
+import { categoryOptions as treeOptions, inTreeOrder } from '../../shared/categories'
 import { cutoffText, money, packText } from '../../shared/format'
 import ImageUpload from '../../shared/components/ImageUpload'
 import useApi from '../../shared/useApi'
@@ -38,11 +39,14 @@ function BackLink() {
   )
 }
 
-// "the Bread category (1 day before at 2:00 pm)" or "your default (...)"
+// "the Bread category (1 day before at 2:00 pm)" or "your default (...)". A category without
+// its own cutoff uses its parent's.
 function fallbackFor(refs, categoryId) {
-  const category = refs.categories.find((c) => String(c.id) === String(categoryId))
-  if (category && category.cutoff_days_before !== null) {
-    return `the ${category.name} category’s cutoff (${cutoffText(category.cutoff_days_before, category.cutoff_time)})`
+  const byId = new Map(refs.categories.map((c) => [String(c.id), c]))
+  for (let c = byId.get(String(categoryId)); c; c = c.parent ? byId.get(String(c.parent)) : null) {
+    if (c.cutoff_days_before !== null) {
+      return `the ${c.name} category’s cutoff (${cutoffText(c.cutoff_days_before, c.cutoff_time)})`
+    }
   }
   const o = refs.ordering
   return `your default cutoff (${cutoffText(o.default_cutoff_days_before, o.default_cutoff_time)})`
@@ -56,6 +60,7 @@ function productForm(p, refs) {
     supplier: p?.supplier ? String(p.supplier) : '',
     is_active: p?.is_active ?? true,
     privacy_groups: [...(p?.privacy_groups || [])].sort((a, b) => a - b),
+    extra_categories: [...(p?.extra_categories || [])].sort((a, b) => a - b),
   }
 }
 
@@ -65,7 +70,7 @@ function productPayload(form) {
 
 function ProductFields({ form, setForm, refs, errors }) {
   const bind = (key) => ({ value: form[key], onChange: (e) => setForm({ ...form, [key]: e.target.value }), error: errors[key] })
-  const categoryOptions = refs.categories.map((c) => ({ value: String(c.id), label: c.is_active ? c.name : `${c.name} (hidden)` }))
+  const categoryOptions = treeOptions(refs.categories, { hiddenNote: true })
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Product name" className="sm:col-span-2" maxLength={150} {...bind('name')} />
@@ -92,6 +97,13 @@ function ProductFields({ form, setForm, refs, errors }) {
         </div>
       )}
       <SelectField label="Supplier" options={[{ value: '', label: 'None' }, ...refs.suppliers.map((s) => ({ value: String(s.id), label: s.name }))]} {...bind('supplier')} />
+      <ExtraCategories
+        categories={refs.categories}
+        main={Number(form.category)}
+        value={form.extra_categories}
+        onChange={(ids) => setForm({ ...form, extra_categories: ids })}
+        error={errors.extra_categories}
+      />
       <CheckboxField
         label="Show to customers"
         hint="Turn off to hide it for now without archiving it."
@@ -100,6 +112,49 @@ function ProductFields({ form, setForm, refs, errors }) {
         onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
       />
       <PrivacyChoice groups={refs.privacyGroups} value={form.privacy_groups} onChange={(ids) => setForm({ ...form, privacy_groups: ids })} />
+    </div>
+  )
+}
+
+// Other categories the product also shows in, e.g. Dietary › Vegan. Its main category (above)
+// is what cutoffs and the admin list use.
+function ExtraCategories({ categories, main, value, onChange, error }) {
+  const tree = inTreeOrder(categories)
+  const byId = new Map(tree.map((c) => [c.id, c]))
+  const chosen = value.filter((id) => id !== main && byId.has(id))
+  const options = tree.filter((c) => c.id !== main && !chosen.includes(c.id))
+  return (
+    <div className="sm:col-span-2">
+      <p className="text-sm font-bold text-ink">Also show in</p>
+      <p className="text-sm text-muted">Optional. Other categories customers can find it in, e.g. Gluten free or Best sellers.</p>
+      {chosen.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {chosen.map((id) => (
+            <li key={id} className="inline-flex items-center gap-1 rounded-full bg-tint py-1 pl-3 pr-1 text-sm font-bold text-primary">
+              {byId.get(id).path}
+              <button
+                type="button"
+                onClick={() => onChange(chosen.filter((x) => x !== id))}
+                aria-label={`Remove ${byId.get(id).path}`}
+                className="inline-flex size-8 items-center justify-center rounded-full hover:bg-primary/10"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {options.length > 0 && (
+        <SelectField
+          label="Add a category"
+          hideLabel
+          className="mt-2 sm:max-w-md"
+          value=""
+          onChange={(e) => e.target.value && onChange([...chosen, Number(e.target.value)].sort((a, b) => a - b))}
+          options={[{ value: '', label: 'Add a category…' }, ...options.map((c) => ({ value: String(c.id), label: c.path }))]}
+        />
+      )}
+      {error && <p className="mt-1.5 text-sm font-semibold text-danger">{error}</p>}
     </div>
   )
 }

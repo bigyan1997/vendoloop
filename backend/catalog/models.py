@@ -25,6 +25,13 @@ validate_sku = RegexValidator(
     "Use letters, numbers, dots, dashes, underscores or slashes (no spaces), e.g. BRD-SD-800.",
 )
 
+# Categories nest up to three levels, e.g. Breads > Loaves > Sourdough (agreed 08/12/2026).
+MAX_CATEGORY_DEPTH = 3
+# "/" joins a category path in imports ("Breads/Loaves") and ";" separates several paths.
+validate_category_name = RegexValidator(
+    r"^[^/;]+$", "A category name can't contain / or ; (they separate categories in imports)."
+)
+
 # Both cutoff fields are set together, or neither (then the next fallback applies).
 CUTOFF_PAIR = Q(cutoff_days_before__isnull=True, cutoff_time__isnull=True) | Q(
     cutoff_days_before__isnull=False, cutoff_time__isnull=False
@@ -63,24 +70,49 @@ class Supplier(TenantModel):
 
 
 class Category(TenantModel, CutoffFields):
-    """One level only, e.g. Bread, Dairy. Can set a default cutoff for its products."""
+    """E.g. Breads, or Breads > Loaves > Sourdough (up to MAX_CATEGORY_DEPTH levels). Can set
+    a default cutoff for its products; subcategories without one use their parent's."""
 
-    name = models.CharField(max_length=80)
+    name = models.CharField(max_length=80, validators=[validate_category_name])
+    parent = models.ForeignKey(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="children"
+    )
     sort_order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(
-        default=True, help_text="Inactive categories hide their products from cafés."
+        default=True,
+        help_text="Inactive categories hide their products, and their subcategories, from cafés.",
     )
 
     class Meta:
         verbose_name_plural = "categories"
         ordering = ["sort_order", "name"]
         constraints = [
-            models.UniqueConstraint("tenant", Lower("name"), name="category_name_unique"),
+            # Unique among its siblings: "Quiches" can sit under two different parents.
+            models.UniqueConstraint(
+                "tenant",
+                "parent",
+                Lower("name"),
+                name="category_name_unique",
+                nulls_distinct=False,
+            ),
             models.CheckConstraint(condition=CUTOFF_PAIR, name="category_cutoff_pair"),
         ]
 
     def __str__(self) -> str:
         return self.name
+
+    def ancestors(self) -> list["Category"]:
+        """Parent first, then its parent. Select parent__parent to avoid extra queries."""
+        found, node = [], self.parent
+        while node is not None and len(found) < MAX_CATEGORY_DEPTH:
+            found.append(node)
+            node = node.parent
+        return found
+
+    @property
+    def path(self) -> str:
+        """ "Breads / Loaves / Sourdough": how admin screens and imports name it."""
+        return " / ".join([c.name for c in reversed(self.ancestors())] + [self.name])
 
 
 class PrivacyGroup(TenantModel):
@@ -115,6 +147,9 @@ class Product(TenantModel):
     # The same words as plain text: for search, CSV export/import and short previews.
     description = models.TextField(max_length=3000, blank=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    # Where else it shows, e.g. also under Dietary > Gluten Free. Cutoffs and the admin list use
+    # the main category only.
+    extra_categories = models.ManyToManyField(Category, blank=True, related_name="extra_products")
     supplier = models.ForeignKey(
         Supplier, on_delete=models.PROTECT, null=True, blank=True, related_name="products"
     )

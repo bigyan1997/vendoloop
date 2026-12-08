@@ -44,6 +44,7 @@ ROWS = [
     row(
         "SD1", "Rye Sourdough - 620g Loaf - Each", "7.5",
         product_tax="Non Taxable",
+        extra_categories="Dietary Requirements/Vegan;Best Sellers",
         product_desc="<p>Dark &amp; <b>dense</b>.</p><ul><li>Rye</li><li>Salt</li></ul>",
         available_options="Select Loaf Cut Size",
         **{"option_values_Select Loaf Cut Size": "Uncut,Thin -14mm,Thick-20mm"},
@@ -101,7 +102,10 @@ def test_commit_maps_b2b_wave_columns_to_ours(api, tenant):
     assert (rye.name, rye.unit, rye.pack_size) == ("Each", "each", Decimal("1"))
     assert rye.base_price == Decimal("7.50")  # the first price column; the other is ignored
     assert rye.gst_applicable is False
-    assert rye.product.category.name == "Breads – Loaves"
+    assert rye.product.category.path == "Breads / Loaves"  # the same tree as B2B Wave
+    assert sorted(c.path for c in rye.product.extra_categories.all()) == [
+        "Best Sellers", "Dietary Requirements / Vegan",
+    ]  # fmt: skip
     assert rye.product.options == [
         {"name": "Loaf Cut Size", "choices": ["Uncut", "Thin -14mm", "Thick-20mm"]}
     ]

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { apiPatch, apiPost } from '../../shared/api'
+import { branchIds, categoryOptions } from '../../shared/categories'
 import CsvImportDialog from '../../shared/components/CsvImportDialog'
 import Alert from '../../shared/components/Alert'
 import Button from '../../shared/components/Button'
@@ -88,15 +89,16 @@ function Editor({ list, items, catalog }) {
 
   const visible = useMemo(() => {
     const term = search.trim()
+    const branch = category === 'all' ? null : branchIds(catalog.categories, category) // with subcategories
     return catalog.variants.filter((v) => {
-      if (category !== 'all' && String(v.category) !== category) return false
+      if (branch && !branch.has(v.category)) return false
       if (!matchesSearch(v, term)) return false
       const priced = rowBreaks(edits[v.id] ?? saved[v.id] ?? EMPTY_ROW).length > 0
       if (show === 'priced' && !priced) return false
       if (show === 'unpriced' && priced) return false
       return true
     })
-  }, [catalog.variants, search, category, show, edits, saved])
+  }, [catalog.variants, catalog.categories, search, category, show, edits, saved])
 
   function setRow(variantId, update) {
     setSaveState((s) => ({ ...s, message: '' }))
@@ -171,7 +173,7 @@ function Editor({ list, items, catalog }) {
           className="lg:w-56"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          options={[{ value: 'all', label: 'All categories' }, ...catalog.categories.map((c) => ({ value: String(c.id), label: c.name }))]}
+          options={[{ value: 'all', label: 'All categories' }, ...categoryOptions(catalog.categories)]}
         />
         <Toggle
           label="Show"

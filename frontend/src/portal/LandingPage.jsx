@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
-import { useAuth } from '../shared/auth'
+import { accessFor, useAuth } from '../shared/auth'
 import { cutoffText } from '../shared/format'
 import { useTenant } from '../shared/tenant'
 import ApplyForm from './ApplyForm'
@@ -13,8 +13,9 @@ import SiteLayout from './SiteLayout'
 // Everything is shown as plain text: nothing the wholesaler types is ever treated as HTML.
 export default function LandingPage() {
   const { tenant } = useTenant()
-  const { status } = useAuth()
+  const { status, me } = useAuth()
   const signedIn = status === 'signedIn'
+  const staff = signedIn && accessFor(me) === 'admin'
   const landing = tenant.landing || {}
   const areas = landing.delivery_areas || []
   const hasContact = Boolean(landing.phone || landing.email)
@@ -28,7 +29,7 @@ export default function LandingPage() {
 
   return (
     <SiteLayout>
-      <Hero tenant={tenant} landing={landing} signedIn={signedIn} />
+      <Hero tenant={tenant} landing={landing} signedIn={signedIn} staff={staff} />
       {landing.cover_url && <Cover url={landing.cover_url} name={tenant.name} />}
       <HowItWorks />
       {landing.about?.content?.length > 0 && <About name={tenant.name} doc={landing.about} />}
@@ -54,7 +55,7 @@ export default function LandingPage() {
   )
 }
 
-function Hero({ tenant, landing, signedIn }) {
+function Hero({ tenant, landing, signedIn, staff }) {
   const headline = landing.headline || 'Wholesale ordering, made simple.'
   const intro =
     landing.intro ||
@@ -73,10 +74,10 @@ function Hero({ tenant, landing, signedIn }) {
               Apply for a trade account
             </a>
             <Link
-              to={signedIn ? '/' : '/login'}
+              to={staff ? '/preview' : signedIn ? '/' : '/login'}
               className="inline-flex min-h-[52px] items-center justify-center rounded-[10px] border border-white/30 px-6 text-base font-bold text-white hover:border-white/60 hover:bg-white/5"
             >
-              {signedIn ? 'Go to ordering' : 'Customer login'}
+              {staff ? 'See products' : signedIn ? 'Go to ordering' : 'Customer login'}
             </Link>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { inTreeOrder } from '../../shared/categories'
 import { percent } from '../../shared/format'
 import useApi from '../../shared/useApi'
 
@@ -8,7 +9,7 @@ export function useVariants() {
   const categories = useApi('catalog/categories')
   const variants = useMemo(() => {
     if (products.status !== 'ready' || categories.status !== 'ready') return []
-    const categoryName = Object.fromEntries(categories.data.map((c) => [c.id, c.name]))
+    const categoryName = Object.fromEntries(inTreeOrder(categories.data).map((c) => [c.id, c.path]))
     return products.data.flatMap((product) =>
       product.variants
         .filter((v) => !v.archived_at)

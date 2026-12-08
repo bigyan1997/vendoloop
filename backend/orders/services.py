@@ -32,7 +32,7 @@ from accounts.selectors import person_name
 from accounts.services import ensure_can_place_orders
 from catalog import options
 from catalog.options import BadOptions, Chosen
-from catalog.selectors import lock_at, orderable_variants
+from catalog.selectors import CUTOFF_RELATED, lock_at, orderable_variants
 from common.errors import DomainError
 from common.money import gst_amount, to_money
 from common.time import sydney_now
@@ -183,7 +183,7 @@ def quote(customer, delivery_date: date, lines: list[Line], *, exclude=None) -> 
         v.pk: v
         for v in orderable_variants(tenant, customer)
         .filter(pk__in=[line[0] for line in lines])
-        .select_related("product__category__tenant")
+        .select_related(*CUTOFF_RELATED)
     }
     quoted = []
     for variant_id, qty, chosen in lines:

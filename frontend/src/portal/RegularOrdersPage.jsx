@@ -347,11 +347,13 @@ function Editor({ standing, freeDays, index, categories, onCancel, onSaved }) {
 function searchVariants(categories, search) {
   const term = search.trim().toLowerCase()
   const found = []
+  const seen = new Set() // a product can sit in several categories
   for (const category of categories || []) {
     for (const product of category.products) {
       for (const variant of product.variants) {
         const text = `${product.name} ${variant.name} ${variant.sku} ${category.name}`.toLowerCase()
-        if (!term || text.includes(term)) found.push({ product, variant })
+        if (!seen.has(variant.id) && (!term || text.includes(term))) found.push({ product, variant })
+        seen.add(variant.id)
       }
     }
   }
