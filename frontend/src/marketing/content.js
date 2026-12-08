@@ -9,7 +9,7 @@ export const CONTACT_EMAIL = 'hello@vendoloop.com.au'
 
 export const BUILT_FOR = ['Bakery distributors', 'Coffee roasters', 'Produce wholesalers', 'Dairy & chilled', 'Beverage suppliers']
 
-// The hero's product preview (an illustration of the café ordering screen).
+// The hero's product preview (an illustration of a customer's ordering screen).
 export const PREVIEW_LINES = [
   { name: 'Sourdough loaf, white', meta: 'Open · changes close 2:00 pm', qty: 12 },
   { name: 'Butter croissant · box 12', meta: 'Open · changes close 2:00 pm', qty: 4 },
@@ -21,16 +21,16 @@ export const PREVIEW_LINES = [
 export const BEFORE = [
   'Orders arrive by text, email, voicemail and the odd napkin',
   'Someone retypes every order into a spreadsheet at night',
-  'A café changes its order after you’ve already baked',
-  'Every café has different prices, and you have to remember them',
+  'A customer changes their order after you’ve already packed it',
+  'Every customer has different prices, and you have to remember them',
   'Calls asking “what did we order last week?”',
 ]
 export const AFTER = [
-  'Every café orders from one page, on their phone or laptop',
+  'Every customer orders from one page, on their phone or laptop',
   'Orders land in one list, grouped by delivery day',
   'Each product locks at its own cutoff, automatically',
-  'Every café sees only its own prices and deals',
-  'Cafés see their own order history, any time',
+  'Every customer sees only their own prices and deals',
+  'Customers see their own order history, any time',
 ]
 
 // Feature tabs with real screenshots (demo data: a made-up wholesaler, Harbour Provisions).
@@ -40,16 +40,16 @@ export const SHOWCASE = [
     id: 'portal',
     tab: 'Ordering page',
     title: 'Your own ordering page, with your name on it.',
-    text: 'Cafés sign in and see your products with their own prices. No app to install, and nobody else’s prices.',
+    text: 'Your customers sign in and see your products with their own prices. No app to install, and nobody else’s prices.',
     points: ['Your logo and brand colour', 'Quantity deals shown up front', 'Hide products from some customers'],
     image: '/marketing/portal.webp',
-    alt: 'A café’s product list on Harbour Provisions’ ordering page, with their prices and quantity deals',
+    alt: 'A customer’s product list on Harbour Provisions’ ordering page, with their prices and quantity deals',
   },
   {
     id: 'cutoffs',
     tab: 'Delivery days & cutoffs',
     title: 'Cutoffs that enforce themselves.',
-    text: 'Cafés pick one of your delivery days. Each product has its own cutoff, so the bread that needs a day’s notice can’t sneak in late.',
+    text: 'Customers pick one of your delivery days. Each product has its own cutoff, so a product that needs two days’ notice can’t sneak in late.',
     points: ['Your delivery days only', 'Too-late products flagged before they order', 'Minimum order per delivery day'],
     image: '/marketing/cart.webp',
     alt: 'The cart: delivery day picker, per-product cutoff time and the minimum order reached',
@@ -58,7 +58,7 @@ export const SHOWCASE = [
     id: 'orders',
     tab: 'Orders',
     title: 'Tomorrow’s orders, already in one list.',
-    text: 'Every order lands by delivery day, with totals. Change anything for a café, and late changes are flagged so nothing slips through.',
+    text: 'Every order lands by delivery day, with totals. Change anything for a customer, and late changes are flagged so nothing slips through.',
     points: ['Today, tomorrow and upcoming at a glance', 'Late changes flagged', 'Export to a spreadsheet'],
     image: '/marketing/orders.webp',
     alt: 'The wholesaler’s orders list grouped by delivery day, with order totals',
@@ -66,9 +66,9 @@ export const SHOWCASE = [
   {
     id: 'prices',
     tab: 'Prices',
-    title: 'Every café’s price, without the cheat sheet.',
-    text: 'Price lists with quantity breaks, group discounts and one-off prices for a single café. The right price is worked out for every order.',
-    points: ['Price lists and quantity breaks', 'Group discounts, e.g. hotels', 'One-off prices for one café'],
+    title: 'Every customer’s price, without the cheat sheet.',
+    text: 'Price lists with quantity breaks, group discounts and one-off prices for a single customer. The right price is worked out for every order.',
+    points: ['Price lists and quantity breaks', 'Group discounts, e.g. hotels', 'One-off prices for one customer'],
     image: '/marketing/prices.webp',
     alt: 'A price list with list prices and quantity breaks next to the base prices',
   },
@@ -76,17 +76,17 @@ export const SHOWCASE = [
     id: 'customers',
     tab: 'Customers',
     title: 'Every customer, and everything about them.',
-    text: 'Approve trade applications, see each café’s orders, give them their own minimum and payment terms, or pause ordering when invoices are overdue.',
-    points: ['Approve new trade accounts', 'Own terms and minimum per café', 'Order for them while they’re on the phone'],
+    text: 'Approve trade applications, see each customer’s orders, give them their own minimum and payment terms, or pause ordering when invoices are overdue.',
+    points: ['Approve new trade accounts', 'Own terms and minimum per customer', 'Order for them while they’re on the phone'],
     image: '/marketing/customers.webp',
-    alt: 'One café’s page: business details, pricing and their latest orders',
+    alt: 'One customer’s page: business details, pricing and their latest orders',
   },
 ]
 
 export const FEATURES = [
   {
     title: 'Standing orders & cutoffs',
-    text: 'Cafés set a weekly order once. Each product locks at its own cutoff, so late changes never surprise your suppliers.',
+    text: 'Customers set a weekly order once. Each product locks at its own cutoff, so late changes never surprise your suppliers.',
   },
   {
     title: 'Email or file to cart',
@@ -95,7 +95,7 @@ export const FEATURES = [
   },
   {
     title: 'Prices per customer',
-    text: 'Price lists, quantity breaks and one-off deals. Every café sees only its own prices and products.',
+    text: 'Price lists, quantity breaks and one-off deals. Every customer sees only their own prices and products.',
   },
   {
     title: 'Supplier production lists',
@@ -104,7 +104,7 @@ export const FEATURES = [
   },
   {
     title: 'Delivery & route sync',
-    text: 'Zones and delivery days per postcode. Push runs to OptimoRoute, give couriers a login, and send cafés their ETA.',
+    text: 'Zones and delivery days per postcode. Push runs to OptimoRoute, give couriers a login, and send customers their ETA.',
     soon: true,
   },
   {
@@ -116,8 +116,8 @@ export const FEATURES = [
 
 // The delivery loop. `tone` picks the step number's colours.
 export const STEPS = [
-  { when: 'Day one', title: 'Import & invite', text: 'Upload products, prices and customers from a spreadsheet. Invite your cafés by email.', tone: 'ink' },
-  { when: 'Any time', title: 'Cafés order', text: 'From their own ordering page on a phone or laptop, with their prices and your delivery days.', tone: 'ink' },
+  { when: 'Day one', title: 'Import & invite', text: 'Upload products, prices and customers from a spreadsheet. Invite your customers by email.', tone: 'ink' },
+  { when: 'Any time', title: 'Customers order', text: 'From their own ordering page on a phone or laptop, with their prices and your delivery days.', tone: 'ink' },
   { when: 'At cutoff', title: 'Everything locks', text: 'Quantities lock per product. Your team sees tomorrow’s orders, and suppliers get their totals.', tone: 'primary' },
   { when: 'Next morning', title: 'Delivered', text: 'Vans go out with the run sheet, orders are marked delivered, and the loop starts again.', tone: 'sun' },
 ]
@@ -133,7 +133,7 @@ export const INTEGRATIONS = [
   { name: 'Excel & CSV', what: 'Import your catalogue and customers' },
   { name: 'Xero', what: 'Invoices, payments, overdue balances', soon: true },
   { name: 'OptimoRoute', what: 'Route planning, ETAs, proof of delivery', soon: true },
-  { name: 'Stripe', what: 'Card payments for cafés', soon: true },
+  { name: 'Stripe', what: 'Card payments from your customers', soon: true },
   { name: 'Email inbox', what: 'Orders sent by email become carts', soon: true },
   { name: 'Webhooks & API', what: 'Connect anything else', soon: true },
 ]
@@ -147,7 +147,7 @@ export const PLANS = [
     price: 99,
     cta: 'Start free trial',
     items: [
-      'Up to 30 café customers',
+      'Up to 30 customers',
       '300 products · 2 price lists',
       '1 admin user',
       'Ordering portal with your branding',
@@ -164,7 +164,7 @@ export const PLANS = [
     cta: 'Start free trial',
     popular: true,
     items: [
-      'Up to 150 café customers',
+      'Up to 150 customers',
       '2,000 products · 10 price lists',
       '5 admin users · 2 sales reps',
       'Custom domain + Xero sync',
@@ -181,10 +181,10 @@ export const PLANS = [
     cta: 'Talk to us',
     demo: true,
     items: [
-      'Unlimited cafés & products',
+      'Unlimited customers & products',
       '15 admin users · 10 sales reps',
       'AI reading of PDF, Word & emails',
-      'OptimoRoute two-way sync & café ETAs',
+      'OptimoRoute two-way sync & customer ETAs',
       'Driver app with proof of delivery',
       'Outgoing webhooks & API',
       'Priority support',
@@ -195,7 +195,7 @@ export const PLANS = [
 // The full comparison. true = included, false = not included, text = the detail.
 export const COMPARE = [
   { group: 'Limits' },
-  { label: 'Café customers', values: ['30', '150', 'Unlimited'] },
+  { label: 'Customers', values: ['30', '150', 'Unlimited'] },
   { label: 'Products', values: ['300', '2,000', 'Unlimited'] },
   { label: 'Price lists', values: ['2', '10', 'Unlimited'] },
   { label: 'Admin users', values: ['1', '5', '15'] },
@@ -226,7 +226,7 @@ export const FAQ = [
   },
   {
     q: 'What happens if I go over a limit?',
-    a: 'Nothing gets deleted and your cafés keep ordering. You just can’t add more customers, products or users above the limit until you move up a plan.',
+    a: 'Nothing gets deleted and your customers keep ordering. You just can’t add more customers, products or users above the limit until you move up a plan.',
   },
   {
     q: 'How does the free trial work?',
@@ -237,11 +237,11 @@ export const FAQ = [
     a: 'Yes. Prices are in AUD a month and don’t include GST, which is added on your invoice.',
   },
   {
-    q: 'Do my cafés pay anything?',
-    a: 'No. Your cafés order for free. Only you, the wholesaler, have a plan.',
+    q: 'Do my customers pay anything?',
+    a: 'No. Your customers order for free. Only you, the wholesaler, have a plan.',
   },
   {
-    q: 'Do my cafés need to install an app?',
+    q: 'Do my customers need to install an app?',
     a: 'No. They order from your ordering page in any browser, on a phone, tablet or laptop.',
   },
 ]

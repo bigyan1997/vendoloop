@@ -139,7 +139,7 @@ function SiteFooter() {
       <div className="mx-auto flex max-w-[1240px] flex-wrap justify-between gap-10">
         <div className="flex max-w-xs flex-col gap-3">
           <img src="/brand/svg/vendoloop-logo-horizontal-on-dark.svg" alt="Vendoloop" className="h-8 w-auto self-start" />
-          <p className="text-sm leading-relaxed">Wholesale ordering platform for Australian food wholesalers and the cafés they supply. Made in Sydney.</p>
+          <p className="text-sm leading-relaxed">Wholesale ordering platform for Australian food wholesalers and the cafés, restaurants, hotels and caterers they supply. Made in Sydney.</p>
         </div>
         <div className="grid grid-cols-2 gap-x-12 gap-y-8 sm:grid-cols-3">
           {FOOTER.map((col) => (

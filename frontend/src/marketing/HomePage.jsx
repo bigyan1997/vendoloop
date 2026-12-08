@@ -33,7 +33,7 @@ function Hero() {
             Wholesale ordering, on a <span className="text-flame">loop</span>.
           </h1>
           <p className="max-w-[560px] text-lg leading-relaxed text-on-dark sm:text-[19px]">
-            Your cafés and restaurants order from your own page, at their own prices, before your cutoffs. You get tomorrow’s orders in one list,
+            Cafés, restaurants, hotels, caterers: all your customers order from your own page, at their own prices, before your cutoffs. You get tomorrow’s orders in one list,
             not scattered across texts, emails and voicemail.
           </p>
           <div className="flex flex-wrap gap-3">
@@ -50,10 +50,10 @@ function Hero() {
   )
 }
 
-// An illustration of a café's order screen, drawn in HTML (not a screenshot).
+// An illustration of a customer's order screen, drawn in HTML (not a screenshot).
 function ProductPreview() {
   return (
-    <figure className="relative min-w-0 flex-[1_1_460px] pb-6" aria-label="Example: a café’s Tuesday order in Vendoloop">
+    <figure className="relative min-w-0 flex-[1_1_460px] pb-6" aria-label="Example: a customer’s Tuesday order in Vendoloop">
       <div className="overflow-hidden rounded-2xl border border-ink-2 bg-white text-ink">
         <div className="flex gap-1.5 bg-[#ECEAE5] px-3.5 py-3" aria-hidden="true">
           <span className="size-2.5 rounded-full bg-[#D9D4CA]" />
@@ -180,10 +180,10 @@ function SalesBand() {
             FOR YOUR SALES TEAM
             <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs tracking-normal text-sun">On the way</span>
           </p>
-          <h2 className="text-[32px] leading-[1.05] tracking-[-0.04em] text-white sm:text-[44px]">Your reps know which cafés are slipping before they leave.</h2>
+          <h2 className="text-[32px] leading-[1.05] tracking-[-0.04em] text-white sm:text-[44px]">Your reps know which customers are slipping before they leave.</h2>
           <p className="text-[17px] leading-relaxed text-[#FFE9D6]">
             Every night Vendoloop checks order history and flags accounts with falling volume, missed orders or overdue invoices. Reps get a planned
-            day, a snapshot of each café and somewhere quick to note every visit.
+            day, a snapshot of each customer and somewhere quick to note every visit.
           </p>
         </div>
         <figure className="flex min-w-0 flex-[1_1_400px] flex-col gap-2.5 rounded-2xl bg-ink p-[22px]" aria-label="Example: the at-risk report">
@@ -234,7 +234,7 @@ function FinalCta() {
             Get off the phone. Get <span className="text-flame">on the loop</span>.
           </h2>
           <p className="max-w-[540px] text-lg leading-relaxed text-on-dark">
-            From $99 a month. Set up in an afternoon: import your products and customers from a spreadsheet, invite your cafés, done.
+            From $99 a month. Set up in an afternoon: import your products and customers from a spreadsheet, invite your customers, done.
           </p>
           <div className="flex flex-wrap gap-3">
             <ButtonLink to="/start">Start free trial</ButtonLink>

@@ -75,7 +75,7 @@ export default function StartPage() {
 function NextSteps() {
   const steps = [
     ['We set up your account', 'Send us your product list and price lists as a spreadsheet, and we’ll import them with you.'],
-    ['You invite your cafés', 'They get their own login, their prices and your delivery days.'],
+    ['You invite your customers', 'They get their own login, their prices and your delivery days.'],
     ['Try it free for 14 days', 'You get all of Growth with no card needed. Pick a plan when you’re ready.'],
   ]
   return (
@@ -184,13 +184,13 @@ function WaitlistForm({ demo, plan }) {
         <Field label="Phone (optional)" type="tel" autoComplete="tel" maxLength={20} {...bind('phone')} />
         <Field label="Work email" type="email" autoComplete="email" inputMode="email" maxLength={254} className="sm:col-span-2" {...bind('email')} />
         <SelectField label="What do you sell?" options={SELLS} {...bind('sells')} />
-        <SelectField label="How many café and restaurant customers?" options={CUSTOMERS} {...bind('customers')} />
+        <SelectField label="How many business customers do you supply?" options={CUSTOMERS} {...bind('customers')} />
         <SelectField label="Plan you’re interested in" options={PLANS} className="sm:col-span-2" {...bind('plan')} />
         <TextAreaField
           label="Anything we should know? (optional)"
           maxLength={1000}
           className="sm:col-span-2"
-          hint="For example how cafés order from you today, or the tools you use."
+          hint="For example how your customers order from you today, or the tools you use."
           {...bind('message')}
         />
         <CheckboxField

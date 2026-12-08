@@ -4,6 +4,12 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 08/12/2026
 
+**Wording: "customers", not "cafés" (owner's request).** Wholesalers supply cafés,
+restaurants, hotels, caterers and more, so the website and emails say "customers". Where the
+kind of business matters we list several ("cafés, restaurants, hotels and caterers"), and
+examples aren't tied to one trade (not only bakeries). The code still says `cafe`/`Customer`
+in places; that's internal and not shown to anyone.
+
 **Homepage: ideas from B2B Wave's site, not its look.** The owner liked b2bwave.com. We
 took its patterns (feature tabs with real screenshots, a before/after comparison, plain
 everyday wording) and kept Vendoloop's own charcoal and orange design, logo and delivery-loop

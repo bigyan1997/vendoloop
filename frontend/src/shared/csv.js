@@ -30,7 +30,7 @@ export function downloadCsv(filename, columns, rows) {
   URL.revokeObjectURL(url)
 }
 
-// "vendoloop-cafes-2026-12-07.csv" (Sydney date)
+// "customers-2026-12-07.csv" (Sydney date)
 export function datedName(prefix) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date())
   return `${prefix}-${today}.csv`

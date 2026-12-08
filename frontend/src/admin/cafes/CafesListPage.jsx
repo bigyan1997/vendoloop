@@ -90,7 +90,7 @@ export default function CafesListPage() {
   }
 
   function exportShown() {
-    downloadCsv(datedName('cafes'), [
+    downloadCsv(datedName('customers'), [
       { label: 'Business name', value: (c) => c.business_name },
       { label: 'Reference code', value: (c) => c.reference_code },
       { label: 'Type', value: (c) => c.activity_name },

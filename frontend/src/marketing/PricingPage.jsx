@@ -38,7 +38,7 @@ export default function PricingPage() {
           <div className="flex max-w-[720px] flex-col gap-2">
             <p className="text-[13px] font-bold uppercase tracking-[0.16em] text-[#FFE4CC]">On every plan</p>
             <p className="text-2xl font-extrabold leading-tight tracking-[-0.03em] sm:text-[32px]">
-              Outgrow a limit? Nothing gets deleted. Your cafés keep ordering while you upgrade.
+              Outgrow a limit? Nothing gets deleted. Your customers keep ordering while you upgrade.
             </p>
           </div>
           <ButtonLink to="/start?demo=1" variant="dark" size="md">

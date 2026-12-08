@@ -121,7 +121,7 @@ export function Showcase() {
             <figcaption className="sr-only">Screenshot with example data</figcaption>
           </figure>
         </div>
-        <p className="mt-4 text-right text-xs text-muted">Screenshots use a made-up wholesaler and cafés.</p>
+        <p className="mt-4 text-right text-xs text-muted">Screenshots use a made-up wholesaler and customers.</p>
       </div>
     </section>
   )
