@@ -68,7 +68,9 @@ off while `DEBUG` is off, so a settings mistake can't ship a live site without t
   code even if a check were missed. See `common/richtext.py`.
 - **Pictures** are opened and re-saved as WebP by Pillow (no SVG, no EXIF/GPS data, size and
   pixel limits). See `common/images.py`.
-- **CSV imports** refuse cells starting with `= + - @` (spreadsheet formula injection).
+- **Imports (Excel or CSV)** refuse cells starting with `= + - @` (spreadsheet formula
+  injection). Excel files are read as saved values only (formulas never run), with
+  `defusedxml` blocking XML attacks and the unzipped size capped against zip bombs.
 
 ## Orders
 

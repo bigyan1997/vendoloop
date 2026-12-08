@@ -4,6 +4,14 @@ Newest first. Each entry says what was decided and why, so we don't argue the sa
 
 ## 08/12/2026
 
+**Imports take Excel (.xlsx) as well as CSV.** Wholesalers keep their lists in Excel, and
+saving as CSV is where things go wrong (codes lose leading zeros, accents garble). New
+libraries: `openpyxl` (reads and writes .xlsx; already planned for the inbox) and
+`defusedxml` (openpyxl uses it to block XML attacks). Templates download as Excel by
+default. Exports stay CSV for now: they open fine in Excel, and an Excel export from the
+browser would need another library. Old .xls files aren't read: they're rare, and reading
+them needs yet another library.
+
 **Rate limits off in development only.** Testing sign-in and forms kept hitting the limits.
 They're now off in development, on in tests, and forced on in production, with a startup
 check that refuses to run a non-debug server without them.

@@ -163,7 +163,9 @@ def test_plan_limit_blocks_the_whole_import(api, tenant):
 @pytest.mark.parametrize(
     ("name", "text", "message"),
     [
-        ("products.xlsx", GOOD, "Upload a .csv file"),
+        ("products.xlsx", GOOD, "doesn't look like an Excel"),
+        ("products.xls", GOOD, "old Excel file (.xls)"),
+        ("products.txt", GOOD, "Upload an Excel (.xlsx) or CSV file"),
         ("products.csv", "sku,product\nA,B\n", "Missing column(s)"),
         ("products.csv", GOOD.replace("supplier", "secret"), "Unknown column(s): secret"),
         ("products.csv", HEADER + "\n", "no products"),
@@ -197,7 +199,29 @@ def test_cafes_cant_import(client, tenant):
     assert response.status_code == 403
 
 
-def test_template_downloads(api):
-    response = api.get("/api/v1/catalog/import/template")
+def test_template_downloads_as_excel_or_csv(api):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    excel = api.get("/api/v1/catalog/import/template")
+    assert excel["Content-Disposition"].endswith('.xlsx"')
+    rows = list(load_workbook(BytesIO(excel.content)).active.iter_rows(values_only=True))
+    assert rows[0][:6] == ("sku", "product", "variant", "unit", "price_ex_gst", "gst")
+
+    response = api.get("/api/v1/catalog/import/template", type="csv")
     assert response["Content-Type"].startswith("text/csv")
     assert response.content.decode().startswith("sku,product,variant,unit,price_ex_gst,gst")
+
+
+def test_an_excel_file_imports_like_the_csv(api, tenant):
+    from common.tests.test_spreadsheets import xlsx
+
+    rows = [line.split(",") for line in GOOD.strip().splitlines()]
+    rows[1][4] = 6.5  # numbers typed as numbers in Excel
+    rows[1][7] = 1
+    file = SimpleUploadedFile("products.xlsx", xlsx(rows))
+    data = api.post(COMMIT, {"file": file}, format="multipart").json()
+
+    assert data["can_import"] is True
+    assert Variant.objects.get(tenant=tenant, sku="BRD-SD-800").base_price == Decimal("6.50")

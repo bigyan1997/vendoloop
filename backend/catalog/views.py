@@ -6,7 +6,6 @@ whose address the request came in on: another wholesaler's ids simply return 404
 """
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -18,6 +17,7 @@ from accounts.permissions import IsApprovedCustomer, IsTenantAdmin
 from accounts.selectors import customers_for_admin
 from accounts.throttling import ApplyUserThrottle
 from accounts.view_as import acting_customer
+from common import csv_files
 from pricing.selectors import prices_for
 
 from . import importer, selectors, services
@@ -271,9 +271,9 @@ def customer_privacy_view(request, pk):
 @api_view(["GET"])
 @permission_classes(ADMIN)
 def import_template_view(request):
-    response = HttpResponse(importer.template_csv(), content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = 'attachment; filename="vendoloop-products-template.csv"'
-    return response
+    return csv_files.template_response(
+        importer, "vendoloop-products-template", request.query_params.get("type", "")
+    )
 
 
 def _upload(request):

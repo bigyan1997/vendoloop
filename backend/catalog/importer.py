@@ -117,12 +117,16 @@ def template_csv() -> str:
     return csv_files.template(COLUMNS, TEMPLATE_EXAMPLE)
 
 
+def template_xlsx() -> bytes:
+    return csv_files.template_xlsx(COLUMNS, TEMPLATE_EXAMPLE, sheet="Products")
+
+
 # --- Reading the file -----------------------------------------------------------------------
 
 
 def read_file(upload) -> list[dict]:
     """Uploaded file -> list of {column: cell} with lower-case column names."""
-    return csv_files.read_csv(upload, required=REQUIRED, columns=COLUMNS, noun="products")
+    return csv_files.read_rows(upload, required=REQUIRED, columns=COLUMNS, noun="products")
 
 
 # --- Checking each row ----------------------------------------------------------------------

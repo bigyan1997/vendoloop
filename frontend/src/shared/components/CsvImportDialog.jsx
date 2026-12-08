@@ -4,9 +4,10 @@ import Alert from './Alert'
 import Button from './Button'
 import { Dialog } from './ui'
 
-// Every CSV import works the same way on the server: upload -> preview (nothing saved) ->
+// Every import (Excel .xlsx or CSV) works the same way on the server: upload -> preview (nothing saved) ->
 // upload again to import (all rows or none). This is the one dialog for all of them.
 //
+// templateName is the download's name without its ending ("vendoloop-products").
 // summarise(result) -> the line to show when the file is fine, e.g. "3 products added".
 export default function CsvImportDialog({ open, onClose, title, intro, paths, templateName, summarise, onImported }) {
   return (
@@ -37,23 +38,33 @@ function ImportSteps({ intro, paths, templateName, summarise, onClose, onImporte
   return (
     <div className="flex flex-col gap-4 text-[15px]">
       <div className="text-body">{intro}</div>
-      <button
-        type="button"
-        onClick={() => apiDownload(paths.template, templateName)}
-        className="min-h-11 self-start text-sm font-bold text-primary hover:underline"
-      >
-        Download the template
-      </button>
+      <p className="flex flex-wrap items-center gap-x-1 text-sm">
+        <button
+          type="button"
+          onClick={() => apiDownload(paths.template, `${templateName}.xlsx`)}
+          className="min-h-11 font-bold text-primary hover:underline"
+        >
+          Download the Excel template
+        </button>
+        <span className="text-muted">or the</span>
+        <button
+          type="button"
+          onClick={() => apiDownload(`${paths.template}?type=csv`, `${templateName}.csv`)}
+          className="min-h-11 font-bold text-primary hover:underline"
+        >
+          CSV version
+        </button>
+      </p>
 
       {state.step !== 'done' && (
         <div>
           <label htmlFor="csv-file" className="mb-1.5 block text-sm font-bold text-ink">
-            CSV file
+            Excel or CSV file
           </label>
           <input
             id="csv-file"
             type="file"
-            accept=".csv,text/csv"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
             onChange={(e) => {
               setFile(e.target.files[0] || null)
               setState({ step: 'choose', busy: false, error: null, result: null })

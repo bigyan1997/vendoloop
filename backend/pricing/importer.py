@@ -59,6 +59,10 @@ def template_csv() -> str:
     return csv_files.template(COLUMNS, TEMPLATE_ROWS)
 
 
+def template_xlsx() -> bytes:
+    return csv_files.template_xlsx(COLUMNS, TEMPLATE_ROWS, sheet="Prices")
+
+
 def _variants_by_sku(tenant, skus):
     # Asked for through catalog's selector, not catalog's models (module boundary rule).
     from catalog.selectors import variants_for_admin
@@ -149,4 +153,4 @@ def commit(request, price_list: PriceList, upload) -> dict:
 
 
 def read_file(upload) -> list[dict]:
-    return csv_files.read_csv(upload, required=REQUIRED, columns=COLUMNS, noun="prices")
+    return csv_files.read_rows(upload, required=REQUIRED, columns=COLUMNS, noun="prices")

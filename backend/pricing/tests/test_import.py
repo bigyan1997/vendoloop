@@ -129,5 +129,6 @@ def test_wrong_columns(api, price_list):
 
 
 def test_template(api):
-    response = api.get("/api/v1/pricing/import/template")
+    response = api.get("/api/v1/pricing/import/template", type="csv")
     assert response.content.decode().splitlines()[0] == "sku,price_ex_gst,min_qty"
+    assert api.get("/api/v1/pricing/import/template")["Content-Disposition"].endswith('.xlsx"')

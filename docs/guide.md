@@ -72,7 +72,8 @@ they're printed in Terminal 1. Copy the link from there.
   your plan); **Restore** brings it back.
 - **Who can see it**: tick privacy groups to show a product only to customers in them
   (e.g. "Hotels only"). No groups = everyone.
-- **CSV import / export**: export in the import format, edit in Excel, import back. Preview
+- **Import / export**: import from an **Excel (.xlsx) or CSV** file (templates for both);
+  export in the import format, edit in Excel, import back. Preview
   first, then commit; one bad row and nothing is saved, with the row and column named.
   Importing an unchanged description keeps its formatting.
 

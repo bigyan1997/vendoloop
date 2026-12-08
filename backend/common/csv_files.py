@@ -1,7 +1,12 @@
-"""Reading an uploaded CSV safely. Used by every CSV import (catalog, pricing).
+"""Reading an uploaded spreadsheet (CSV or Excel) safely. Used by every import (catalog,
+pricing). Both kinds become the same rows, so every rule below applies to both.
 
-- .csv only, 2 MB and 5,000 rows at most, no binary content.
-- UTF-8 (with or without Excel's BOM), falling back to the Windows encoding older Excel uses.
+- .csv or .xlsx only, 2 MB and 5,000 rows at most.
+- CSV: UTF-8 (with or without Excel's BOM), falling back to the Windows encoding older Excel
+  uses; no binary content.
+- Excel: the first sheet only. Cells are read as the values Excel last saved, never as
+  formulas, so nothing in the file runs. The file is unzipped with a size cap (an .xlsx is a
+  zip, and a tiny one can expand enormously), and defusedxml blocks XML tricks.
 - Column names are matched ignoring case; missing, unknown or repeated columns are refused.
 - Text cells starting with = + - @ are refused by `text()`, so a file can't smuggle in
   spreadsheet formulas that run when someone opens an export later ("CSV injection").
@@ -10,28 +15,47 @@
 import csv
 import io
 import re
+import zipfile
+from datetime import date, datetime, time
 from decimal import Decimal
 
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
+from openpyxl.utils.exceptions import InvalidFileException
+
 MAX_FILE_BYTES = 2 * 1024 * 1024
+MAX_UNZIPPED_BYTES = 40 * 1024 * 1024
+MAX_COLUMNS = 50
 MAX_ROWS = 5000
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 class ImportFileError(Exception):
     """The file as a whole can't be read (wrong type, too big, missing columns...)."""
 
 
-def read_csv(upload, *, required: list[str], columns: list[str], noun: str) -> list[dict]:
-    """Uploaded file -> list of {column: cell} with lower-case column names.
+def read_rows(upload, *, required: list[str], columns: list[str], noun: str) -> list[dict]:
+    """Uploaded .csv or .xlsx -> list of {column: cell} with lower-case column names.
 
     Each row also gets "_row": its spreadsheet row number (the header is row 1).
     `noun` names what the rows are, for the "no rows" message ("products", "prices").
     """
-    if not upload.name.lower().endswith(".csv"):
-        raise ImportFileError("Upload a .csv file. In Excel: File > Save As > CSV UTF-8.")
+    name = upload.name.lower()
+    if name.endswith(".xls"):
+        raise ImportFileError(
+            "That's an old Excel file (.xls). Open it in Excel and save as .xlsx."
+        )
+    if not name.endswith((".csv", ".xlsx")):
+        raise ImportFileError("Upload an Excel (.xlsx) or CSV file.")
     if upload.size > MAX_FILE_BYTES:
         raise ImportFileError("The file is over 2 MB. Split it into smaller files.")
     raw = upload.read(MAX_FILE_BYTES + 1)
+    header, records = _xlsx_records(raw) if name.endswith(".xlsx") else _csv_records(raw)
+    return _check(header, records, required=required, columns=columns, noun=noun)
+
+
+def _csv_records(raw: bytes):
     if b"\x00" in raw:
         raise ImportFileError("That doesn't look like a CSV file.")
     try:
@@ -39,10 +63,81 @@ def read_csv(upload, *, required: list[str], columns: list[str], noun: str) -> l
     except UnicodeDecodeError:
         # Older Excel on Windows saves "CSV" in this encoding.
         text = raw.decode("cp1252", errors="replace")
-    reader = csv.DictReader(io.StringIO(text, newline=""))
-    if not reader.fieldnames:
+    reader = csv.reader(io.StringIO(text, newline=""))
+    try:
+        header = next(reader, None)
+    except csv.Error as error:
+        raise ImportFileError(f"The file couldn't be read as CSV ({error}).") from error
+
+    def records():
+        try:
+            for values in reader:
+                yield reader.line_num, values
+        except csv.Error as error:
+            raise ImportFileError(f"The file couldn't be read as CSV ({error}).") from error
+
+    return header, records()
+
+
+def _xlsx_records(raw: bytes):
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            if sum(item.file_size for item in archive.infolist()) > MAX_UNZIPPED_BYTES:
+                raise ImportFileError(
+                    "The file is too big once opened. Split it into smaller files."
+                )
+        book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    except ImportFileError:
+        raise
+    except (zipfile.BadZipFile, InvalidFileException, KeyError, OSError, ValueError) as error:
+        raise ImportFileError("That doesn't look like an Excel (.xlsx) file.") from error
+    sheet = book.worksheets[0]
+    rows = sheet.iter_rows(values_only=True, max_col=MAX_COLUMNS)
+    first = next(rows, None)
+    header = [_cell(v) for v in first] if first else None
+    # Excel often keeps formatting in empty columns after the table: ignore those.
+    while header and header[-1] == "":
+        header.pop()
+
+    def records():
+        try:
+            for number, values in enumerate(rows, start=2):
+                cells = [_cell(v) for v in values]
+                # Empty cells after the table are just Excel formatting: drop them.
+                while len(cells) > len(header) and cells[-1] == "":
+                    cells.pop()
+                yield number, cells
+        finally:
+            book.close()
+
+    return header, records()
+
+
+def _cell(value) -> str:
+    """An Excel cell as the text a CSV would have had."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        # 6.5 -> "6.5", 12.0 -> "12", 0.30000000000000004 -> "0.3".
+        try:
+            return format(Decimal(repr(value)).quantize(Decimal("1e-10")).normalize(), "f")
+        except ArithmeticError:  # absurdly big: let the column's own check refuse it
+            return repr(value)
+    if isinstance(value, datetime):
+        return value.date().isoformat() if value.time() == time(0) else value.isoformat()
+    if isinstance(value, (date, time)):
+        return value.isoformat()
+    return str(value).strip()
+
+
+def _check(header, records, *, required, columns, noun) -> list[dict]:
+    if not header or not any(header):
         raise ImportFileError("The file is empty.")
-    headers = [(h or "").strip().lower() for h in reader.fieldnames]
+    headers = [(h or "").strip().lower() for h in header]
     missing = [c for c in required if c not in headers]
     if missing:
         raise ImportFileError(f"Missing column(s): {', '.join(missing)}. Download the template.")
@@ -52,24 +147,55 @@ def read_csv(upload, *, required: list[str], columns: list[str], noun: str) -> l
     if len(set(headers)) != len(headers):
         raise ImportFileError("A column appears twice.")
     rows = []
-    try:
-        for record in reader:
-            if len(rows) >= MAX_ROWS:
-                raise ImportFileError(f"Too many rows (max {MAX_ROWS}). Split the file.")
-            values = list(record.values())
-            if any(isinstance(v, list) for v in values):
-                raise ImportFileError(
-                    f"Row {reader.line_num} has more cells than there are columns."
-                )
-            cells = {h: (v or "").strip() for h, v in zip(headers, values, strict=True)}
-            if any(cells.values()):  # skip fully blank lines
-                cells["_row"] = reader.line_num
-                rows.append(cells)
-    except csv.Error as error:
-        raise ImportFileError(f"The file couldn't be read as CSV ({error}).") from error
+    for number, values in records:
+        if len(values) > len(headers):
+            raise ImportFileError(f"Row {number} has more cells than there are columns.")
+        if len(rows) >= MAX_ROWS and any(values):
+            raise ImportFileError(f"Too many rows (max {MAX_ROWS}). Split the file.")
+        cells = {h: (v or "").strip() for h, v in zip(headers, values, strict=False)}
+        for h in headers[len(values) :]:
+            cells[h] = ""
+        if any(cells.values()):  # skip fully blank lines
+            cells["_row"] = number
+            rows.append(cells)
     if not rows:
         raise ImportFileError(f"The file has a header but no {noun}.")
     return rows
+
+
+def template_xlsx(columns: list[str], example: dict, *, sheet: str) -> bytes:
+    """The import template as an Excel file: bold header, one example row, and every column
+    stored as text so Excel keeps codes like 00123 as typed."""
+    book = Workbook()
+    ws = book.active
+    ws.title = sheet
+    ws.append(columns)
+    ws.append([example.get(c, "") for c in columns])
+    for i, column in enumerate(columns, start=1):
+        ws.cell(row=1, column=i).font = Font(bold=True)
+        letter = ws.cell(row=1, column=i).column_letter
+        longest = max(len(column), len(str(example.get(column, ""))))
+        ws.column_dimensions[letter].width = max(12, longest + 4)
+        for row in range(2, 1002):
+            ws.cell(row=row, column=i).number_format = "@"
+    ws.freeze_panes = "A2"
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def template_response(importer, name: str, file_format: str):
+    """The import template as a download: Excel unless ?type=csv is asked for."""
+    from django.http import HttpResponse
+
+    if file_format == "csv":
+        response = HttpResponse(importer.template_csv(), content_type="text/csv; charset=utf-8")
+        filename = f"{name}.csv"
+    else:
+        response = HttpResponse(importer.template_xlsx(), content_type=XLSX_CONTENT_TYPE)
+        filename = f"{name}.xlsx"
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
 
 
 def template(columns: list[str], example: dict) -> str:

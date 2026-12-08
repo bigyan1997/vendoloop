@@ -133,7 +133,7 @@ function Editor({ list, items, catalog }) {
           ) : (
             <>
               <Button variant="outline" onClick={() => setDialog('import')}>
-                Import CSV
+                Import prices
               </Button>
               <Button variant="outline" onClick={() => setDialog('rename')}>
                 Rename
@@ -264,7 +264,7 @@ function Editor({ list, items, catalog }) {
       <CsvImportDialog
         open={dialog === 'import'}
         onClose={() => setDialog(null)}
-        title="Import prices from a CSV"
+        title="Import prices from Excel or CSV"
         intro={
           <p>
             One row per price: <code className="rounded bg-canvas px-1 font-semibold">sku</code>,{' '}
@@ -278,7 +278,7 @@ function Editor({ list, items, catalog }) {
           commit: `pricing/price-lists/${info.id}/import/commit`,
           template: 'pricing/import/template',
         }}
-        templateName="vendoloop-price-list-template.csv"
+        templateName="vendoloop-price-list-template"
         summarise={(r) =>
           countLine(plural('product', 'products'), [
             [r.variants_added, 'added'],

@@ -94,8 +94,8 @@ Another wholesaler's ids return 404, or "doesn't exist" when sent in a body.
 | POST | `price-lists/<id>/archive`, `/restore` | Restore checks the plan limit |
 | GET | `price-lists/<id>/items` | Every break: `[{variant, min_qty, price}]` |
 | POST | `price-lists/<id>/items` | Replace breaks for the variants sent (example below) |
-| POST | `price-lists/<id>/import/preview`, `/commit` | CSV import (below) |
-| GET | `import/template` | CSV template |
+| POST | `price-lists/<id>/import/preview`, `/commit` | Excel or CSV import (below) |
+| GET | `import/template` | Excel template (`?type=csv` for CSV) |
 | GET, POST | `groups` | |
 | GET, PATCH, DELETE | `groups/<id>` | Delete refused while cafés are in it (`group_in_use`) |
 | GET | `customers` | Every café with its list, group and number of own prices |
@@ -120,7 +120,7 @@ same prices again changes nothing and logs nothing.
 (theirs, for one) and `breaks` (only cheaper bigger-order prices). They never see the base
 price, their group or how the price was worked out.
 
-## CSV import
+## Import (Excel or CSV)
 
 | Column | Required | Example | Notes |
 |---|---|---|---|
@@ -132,7 +132,7 @@ price, their group or how the price was worked out.
   their prices.
 - Unknown or archived SKUs, a repeated SKU + `min_qty`, or a blank price next to other rows for
   that SKU are errors. **Any error means nothing is saved.**
-- Same file safety as the product import (shared `common/csv_files.py`): .csv only, 2 MB,
+- Same file safety as the product import (shared `common/csv_files.py`): .xlsx or .csv, 2 MB,
   5,000 rows, formula cells refused.
 
 ## Tests

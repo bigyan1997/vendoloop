@@ -113,7 +113,7 @@ wholesaler is refused as "doesn't exist".
 | POST | `products/<id>/variants` | Admin | Add a variant |
 | GET, PATCH | `variants/<id>` | Admin | |
 | POST | `variants/<id>/archive`, `/restore` | Admin | |
-| GET | `import/template` | Admin | CSV template with an example row |
+| GET | `import/template` | Admin | Excel template with an example row (`?type=csv` for CSV) |
 | POST | `import/preview` | Admin | Multipart `file`. What would change; saves nothing |
 | POST | `import/commit` | Admin | Same file again. Saves all rows, or none (400 with errors) |
 | GET, POST | `privacy-groups` | Admin | `{name}`. Each comes back with `product_count` and `customer_ids` |
@@ -139,7 +139,7 @@ Create a product:
 only **their own** price: each variant has `price` (from `pricing.prices_for`, at quantity 1)
 and `breaks` (cheaper bigger-order prices from their list). Never the base price.
 
-## CSV import
+## Import (Excel or CSV)
 
 One row per variant. Rows with the same product name become one product.
 
@@ -166,7 +166,7 @@ Rules:
 - Rows for the same product must agree on category, supplier and description.
 - An archived SKU must be restored before importing it.
 - The plan limit is checked for the whole file before anything is saved.
-- Safety: `.csv` only, 2 MB and 5,000 rows max, UTF-8 or Excel's Windows encoding, 30 uploads
+- Safety: `.xlsx` or `.csv` only (see docs/modules/common.md), 2 MB and 5,000 rows max, 30 uploads
   per user per hour, and **cells starting with `= + - @` are refused** so a file can't plant
   spreadsheet formulas ("CSV injection").
 - Each import writes one `catalog.import` audit entry with the counts.

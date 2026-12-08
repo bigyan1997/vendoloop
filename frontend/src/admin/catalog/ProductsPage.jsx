@@ -20,10 +20,9 @@ function summariseImport(r) {
     [r.variants_updated, 'updated'],
     [r.variants_unchanged, 'unchanged'],
   ])
-  const extra = [
-    r.categories_created && `${r.categories_created} new ${r.categories_created === 1 ? 'category' : 'categories'}`,
-    r.suppliers_created && `${r.suppliers_created} new ${r.suppliers_created === 1 ? 'supplier' : 'suppliers'}`,
-  ].filter(Boolean)
+  // The server lists the names of new categories and suppliers.
+  const named = (names, one, many) => names?.length > 0 && `New ${names.length === 1 ? one : many}: ${names.join(', ')}`
+  const extra = [named(r.categories_created, 'category', 'categories'), named(r.suppliers_created, 'supplier', 'suppliers')].filter(Boolean)
   return [products, variants, ...extra].join('. ')
 }
 
@@ -102,7 +101,7 @@ export default function ProductsPage() {
               Export CSV
             </Button>
             <Button variant="outline" onClick={() => setImporting(true)}>
-              Import CSV
+              Import
             </Button>
             <Link to="/admin/products/new" className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-5 font-bold text-white hover:bg-primary-hover">
               New product
@@ -157,7 +156,7 @@ export default function ProductsPage() {
               action={
                 <div className="flex flex-wrap justify-center gap-2">
                   <Button variant="outline" onClick={() => setImporting(true)}>
-                    Import CSV
+                    Import
                   </Button>
                   <Link to="/admin/products/new" className="inline-flex min-h-11 items-center rounded-[10px] bg-primary px-5 font-bold text-white hover:bg-primary-hover">
                     New product
@@ -165,7 +164,7 @@ export default function ProductsPage() {
                 </div>
               }
             >
-              Add products one by one, or import your whole price list from a spreadsheet saved as CSV.
+              Add products one by one, or import your whole price list from an Excel or CSV file.
             </EmptyState>
           ) : (
             <EmptyState title="Nothing archived">Archived products are kept here so old orders still make sense. You can restore them.</EmptyState>
@@ -231,11 +230,11 @@ export default function ProductsPage() {
         intro={
           <>
             <p>One row per size. Rows with the same product name become one product with several sizes. A SKU you already have is updated, not duplicated.</p>
-            <p className="mt-2">We check the whole file first. Nothing is saved until you click Import.</p>
+            <p className="mt-2">Use an Excel (.xlsx) or CSV file; we read the first sheet. We check the whole file first. Nothing is saved until you click Import.</p>
           </>
         }
         paths={IMPORT_PATHS}
-        templateName="vendoloop-products.csv"
+        templateName="vendoloop-products"
         summarise={summariseImport}
         onImported={() => {
           products.reload()

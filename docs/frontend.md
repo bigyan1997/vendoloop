@@ -68,7 +68,7 @@ src/
     password.js         live password rules, strength score, breach check (hash prefix only)
     components/         Button, Field, NewPasswordField (ticks + strength bar), Alert,
                         Turnstile, PoweredBy, TenantMark, QtyStepper,
-                        CsvImportDialog (check file → import, used by every CSV import),
+                        CsvImportDialog (Excel or CSV: check file → import, used by every import),
                         ui.jsx (PageHeader, Card, Badge, Dialog, ConfirmDialog, Section,
                         SelectField, TextAreaField, CheckboxField, Toggle, ...)
 ```
@@ -147,7 +147,7 @@ shown once). The API refuses admin calls without it anyway.
 | `/admin/cafes/<id>` | One customer: approve or decline, **View as customer**, edit details (incl. reference code and type), their latest **orders**, pause/resume ordering, **their own minimum order and payment terms** (empty = your defaults), privacy groups, the people who order + **Invite someone** |
 | `/admin/cafe-types` | Customer types (the wholesaler's own list) |
 | `/admin/privacy-groups` | Privacy groups, with how many products and customers each has |
-| `/admin/products` | Products (in catalogue / archived), category and "who sees it" filters, search by name or SKU, **CSV import**, and **CSV export in the import format** (edit in Excel, import back) |
+| `/admin/products` | Products (in catalogue / archived), category and "who sees it" filters, search by name or SKU, **Import** from Excel or CSV, and **CSV export in the import format** (edit in Excel, import back) |
 | `/admin/products/new` | A product and its sizes, saved together. GST must be chosen for every size (no default) |
 | `/admin/products/<id>` | Edit details; sizes table with SKU, pack, base price, GST and the cutoff that applies (and where it comes from); add, edit, archive and restore sizes; archive or restore the product |
 | `/admin/categories` | Categories with position, show/hide and an optional own cutoff |
@@ -161,7 +161,7 @@ shown once). The API refuses admin calls without it anyway.
 | `/admin/pricing/cafes` | Every café with its price list and group (change them right in the table) |
 | `/admin/pricing/cafes/<id>` | One café: list and group, prices just for them, and a **price check** showing the price and which of the four rules set it |
 | `/admin/pricing/lists` | Price lists (in use / archived) with products priced and cafés on each |
-| `/admin/pricing/lists/<id>` | The list editor: every product with base price and list price, bigger-order breaks, search/category/"on this list" filters, a save bar for unsaved changes, CSV import, rename, archive |
+| `/admin/pricing/lists/<id>` | The list editor: every product with base price and list price, bigger-order breaks, search/category/"on this list" filters, a save bar for unsaved changes, Excel or CSV import, rename, archive |
 | `/admin/pricing/groups` | Customer groups and their % off |
 
 **View as customer.** Each approved row in `/admin/cafes`, and the customer's page, have a

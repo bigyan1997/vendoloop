@@ -73,11 +73,22 @@ Used for two-factor secrets now, and Xero/OptimoRoute keys later. `FIELD_ENCRYPT
 hold several comma-separated keys (newest first) so keys can be rotated. Development uses a
 fixed dev-only key; production refuses to start without a real one.
 
-## Reading CSV uploads: `common/csv_files.py`
+## Reading spreadsheet uploads (CSV or Excel): `common/csv_files.py`
 
-Every CSV import (products, price lists) reads files through `read_csv(upload, required=...,
-columns=..., noun=...)`: .csv only, 2 MB and 5,000 rows at most, no binary content, UTF-8 or
-older Excel's encoding, and missing/unknown/repeated columns refused. `text()` refuses cells
+Every import (products, price lists) reads files through `read_rows(upload, required=...,
+columns=..., noun=...)`. It takes **.xlsx or .csv** (old .xls gets "save as .xlsx"), 2 MB and
+5,000 rows at most. Both kinds become the same rows, so every check after that is shared:
+missing/unknown/repeated columns refused, row numbers as in the spreadsheet.
+
+- **CSV:** no binary content, UTF-8 or older Excel's encoding.
+- **Excel** (`openpyxl`, with `defusedxml` blocking XML attacks): the **first sheet** only,
+  read as the **values Excel last saved, never formulas**. The file's unzipped size is
+  checked before opening (40 MB cap), so a tiny "zip bomb" can't fill the server's memory.
+  Numbers become plain text the way a CSV would have them (6.5 → "6.5", 12.0 → "12"); empty
+  columns and rows Excel keeps for formatting are ignored.
+- `template_response(importer, name, type)` serves an import template: Excel by default
+  (bold header, example row, every column stored as text so codes like `00123` survive),
+  or CSV with `?type=csv`. `text()` refuses cells
 starting with `= + - @` (CSV injection); `decimal()` accepts "$1,234.50". Each importer adds
 its own row rules on top.
 

@@ -5,7 +5,6 @@ lookup is limited to the wholesaler whose address the request came in on: anothe
 wholesaler's ids simply return 404. Cafés see their prices through catalog/browse.
 """
 
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -16,6 +15,7 @@ from rest_framework.response import Response
 from accounts.permissions import IsTenantAdmin
 from accounts.selectors import customers_for_admin
 from accounts.throttling import ApplyUserThrottle
+from common import csv_files
 
 from . import importer, selectors, services
 from .serializers import (
@@ -122,9 +122,9 @@ def price_list_items_view(request, pk):
 @api_view(["GET"])
 @permission_classes(ADMIN)
 def import_template_view(request):
-    response = HttpResponse(importer.template_csv(), content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = 'attachment; filename="vendoloop-price-list-template.csv"'
-    return response
+    return csv_files.template_response(
+        importer, "vendoloop-price-list-template", request.query_params.get("type", "")
+    )
 
 
 def _import(request, pk, run, *, errors_status):
